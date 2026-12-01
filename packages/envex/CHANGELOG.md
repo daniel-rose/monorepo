@@ -1,3 +1,13 @@
+# @daniel-rose/envex [6.0.0](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/envex@5.0.0...@daniel-rose/envex@6.0.0) (2026-12-01)
+
+
+* feat(envex)!: require secretlint 14, update rolldown-plugin-dts to 0.30 ([#208](https://github.com/daniel-rose/monorepo/issues/208)) ([5e1e6e7](https://github.com/daniel-rose/monorepo/commit/5e1e6e75bdac5bdd7e5b7b37855f1c99aa5861f5))
+
+
+### BREAKING CHANGES
+
+* the secretlint engine needs @secretlint/core ^14; remove @secretlint/secretlint-rule-preset-recommend, its rules are built in.
+
 # @daniel-rose/envex [5.0.0](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/envex@4.0.0...@daniel-rose/envex@5.0.0) (2026-09-22)
 
 

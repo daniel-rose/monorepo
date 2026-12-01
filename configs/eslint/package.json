@@ -76,6 +76,7 @@
     "@daniel-rose/prettier-config": "^2.0.0",
     "@daniel-rose/semantic-release-config": "^2.0.0",
     "@types/react": "catalog:",
+    "@typescript/native": "catalog:",
     "@vitest/eslint-plugin": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-jsx-a11y-x": "catalog:",

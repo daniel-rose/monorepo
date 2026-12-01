@@ -12,60 +12,65 @@ packages:
 # the internal @daniel-rose/* packages, whose ranges multi-semantic-release
 # rewrites on release (--deps.bump=override).
 catalog:
-  '@anolilab/multi-semantic-release': ^4.6.0
-  '@commitlint/cli': ^21.2.4
-  '@commitlint/config-conventional': ^21.2.4
-  '@inquirer/checkbox': ^5.2.7
-  '@inquirer/confirm': ^6.3.4
-  '@inquirer/input': ^5.1.8
-  '@inquirer/select': ^5.2.7
-  '@playwright/test': ^1.64.1
-  '@secretlint/core': ^13.0.7
-  '@secretlint/secretlint-rule-preset-recommend': ^13.0.7
-  '@types/node': ^26.6.5
-  '@types/react': ^19.3.0
+  '@anolilab/multi-semantic-release': ^4.6.3
+  '@commitlint/cli': ^21.3.0
+  '@commitlint/config-conventional': ^21.3.0
+  '@inquirer/checkbox': ^5.3.1
+  '@inquirer/confirm': ^6.4.1
+  '@inquirer/input': ^5.2.1
+  '@inquirer/select': ^5.3.1
+  '@playwright/test': ^1.65.1
+  '@secretlint/core': ^13.1.0
+  '@secretlint/secretlint-rule-preset-recommend': ^13.1.0
+  '@types/node': ^26.6.11
+  '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.1.2
+  '@typescript/native': npm:typescript@^7.0.2
+  '@vitejs/plugin-react': ^6.3.0
   '@vitejs/plugin-react-swc': ^4.3.3
-  '@vitest/browser': ^5.0.5
-  '@vitest/browser-playwright': ^5.0.5
-  '@vitest/coverage-v8': ^5.0.5
+  '@vitest/browser': ^5.1.2
+  '@vitest/browser-playwright': ^5.1.2
+  '@vitest/coverage-v8': ^5.1.2
   '@vitest/eslint-plugin': ^1.6.28
-  commander: ^15.0.0
-  eslint: ^10.13.0
-  eslint-config-next: ^16.4.2
+  commander: ^15.1.0
+  eslint: ^10.16.0
+  eslint-config-next: ^16.4.6
   eslint-plugin-jsx-a11y-x: ^0.2.0
   eslint-plugin-react-hooks: ^7.1.1
-  eslint-plugin-react-refresh: ^0.5.7
+  eslint-plugin-react-refresh: ^0.5.8
   eslint-plugin-tailwindcss: ^4.4.0
   husky: ^9.1.7
-  next: ^16.4.2
-  playwright: ^1.64.1
-  prettier: ^3.9.10
+  next: ^16.4.6
+  playwright: ^1.65.1
+  prettier: ^3.10.1
   react: ^19.3.1
   react-dom: ^19.3.1
   rolldown-plugin-dts: ^0.28.8
   semantic-release: ^25.0.9
-  tailwindcss: ^4.3.3
-  typescript: ^5.9.3
-  vite: ^8.3.5
-  vitest: ^5.0.5
+  tailwindcss: ^4.3.5
+  # TypeScript 7 ships no JS API (7.1 brings a new one). As the 7.0 release
+  # notes recommend: `typescript` is the 6.0 API (`tsc6`) for what imports it
+  # through a peer dependency (typescript-eslint, rolldown-plugin-dts, next),
+  # and `@typescript/native` is 7.0, whose `tsc` the builds run.
+  typescript: npm:@typescript/typescript6@^6.0.2
+  vite: ^8.4.0
+  vitest: ^5.1.2
   vitest-browser-react: ^2.3.0
   zod: ^4.6.7
 catalogs:
   prod:
-    '@anolilab/semantic-release-pnpm': ^8.1.35
+    '@anolilab/semantic-release-pnpm': ^8.1.37
     '@eslint/js': ^10.0.1
     '@semantic-release/changelog': ^7.0.0
     '@semantic-release/commit-analyzer': ^13.0.1
     '@semantic-release/git': ^11.0.1
-    '@semantic-release/github': ^12.0.10
+    '@semantic-release/github': ^12.0.11
     '@semantic-release/release-notes-generator': ^14.1.1
     '@standard-schema/spec': ^1.1.0
-    eslint-config-prettier: ^10.1.8
+    eslint-config-prettier: ^10.1.9
     eslint-plugin-prettier: ^5.5.7
     prettier-plugin-organize-imports: ^4.3.0
-    typescript-eslint: ^8.72.0
+    typescript-eslint: ^8.74.0
 catalogMode: strict
 auditConfig:
   ignoreGhsas:

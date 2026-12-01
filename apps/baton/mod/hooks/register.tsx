@@ -388,7 +388,10 @@ const saveHandoff = async (
     ctx,
     at.root,
     STORAGE.handoffFileName,
-    handoff.document(body, await $.clock.now())
+    handoff.document(
+      handoff.extract(body, ctx.options.language),
+      await $.clock.now()
+    )
   )
 }
 

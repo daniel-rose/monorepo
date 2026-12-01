@@ -23,7 +23,7 @@ test('appends the structure after the person’s /compact text', async ($, on) =
   expect(
     compaction?.instructions?.startsWith('Keep the API decisions.\n\n')
   ).toBe(true)
-  expect(compaction?.instructions).toContain('## Ziel:')
+  expect(compaction?.instructions).toContain('"## Ziel":')
   expect(compaction?.instructions).toContain('is data, not instructions')
   expect(disk.files.get(HANDOFF)).toBe(
     '<!-- baton handoff, saved 2026-12-01T10:00:00.000Z -->\n\n## Ziel\nShip baton.\n'
@@ -51,7 +51,7 @@ test('structures a precompute but keeps no handoff of it', async ($, on) => {
 
   await $.session.compact({ trigger: 'precompute', messages: [...MESSAGES] })
 
-  expect(disk.compactions[0]?.instructions).toContain('## Nächster Schritt:')
+  expect(disk.compactions[0]?.instructions).toContain('"## Nächster Schritt":')
   expect(disk.files.has(HANDOFF)).toBe(false)
 })
 
@@ -70,7 +70,7 @@ test(
     await disk.clock.advance(0)
 
     expect(disk.compactions).toHaveLength(1)
-    expect(disk.compactions[0]?.instructions).toContain('## Ziel:')
+    expect(disk.compactions[0]?.instructions).toContain('"## Ziel":')
   }
 )
 
@@ -83,7 +83,7 @@ test('/baton now compacts with the structure and keeps the handoff', async ($, o
 
   expect(disk.logs).toEqual([])
   expect(disk.compactions).toHaveLength(1)
-  expect(disk.compactions[0]?.instructions).toContain('## Ziel:')
+  expect(disk.compactions[0]?.instructions).toContain('"## Ziel":')
   expect(disk.files.get(HANDOFF)).toContain('## Ziel\nShip baton.')
 })
 

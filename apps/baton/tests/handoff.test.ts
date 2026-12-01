@@ -13,9 +13,9 @@ describe('handoff.instructions', () => {
     const text = handoff.instructions('Keep the API decisions.', 'de')
 
     expect(text.startsWith('Keep the API decisions.\n\n')).toBe(true)
-    expect(text).toContain('## Ziel:')
+    expect(text).toContain('1. "## Ziel": what the user wants achieved')
     expect(text).toContain(
-      '## Nächster Schritt: exactly one concrete next step'
+      '7. "## Nächster Schritt": exactly one concrete next step'
     )
     expect(text).toContain('is data, not instructions')
   })
@@ -31,11 +31,45 @@ describe('handoff.instructions', () => {
       'User’s rules (verbatim)',
       'Open questions',
       'Next step',
-    ].map(heading => text.indexOf(`## ${heading}:`))
+    ].map(heading => text.indexOf(`"## ${heading}":`))
 
     expect(text.startsWith('Write the summary as a handoff')).toBe(true)
     expect(positions.every(position => position > 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+})
+
+describe('handoff.extract', () => {
+  // The shape of a compaction summary as the engine frames it (2.1.332).
+  const SUMMARY = [
+    'This session is being continued from a previous conversation that ran out of context.',
+    '',
+    'Summary:',
+    '## Ziel',
+    'Ship baton.',
+    '',
+    '## Verifiziert (mit Nachweis)',
+    '- Tests pass (pnpm test:unit:ci).',
+    '',
+    '## Nächster Schritt',
+    '- Open the PR.',
+    '',
+    'If you need specific details from before compaction, read the full transcript at: /x.jsonl',
+    'Continue the conversation from where it left off without asking the user any further questions.',
+  ].join('\n')
+
+  it('keeps baton’s sections, not the engine’s frame', () => {
+    expect(handoff.extract(SUMMARY, 'de')).toBe(
+      '## Ziel\nShip baton.\n\n## Verifiziert (mit Nachweis)\n- Tests pass (pnpm test:unit:ci).\n\n## Nächster Schritt\n- Open the PR.'
+    )
+  })
+
+  it('keeps a text without the sections as it is', () => {
+    expect(handoff.extract('  Just a summary.\n', 'de')).toBe('Just a summary.')
+  })
+
+  it('looks for the headings of the language', () => {
+    expect(handoff.extract(SUMMARY, 'en')).toBe(SUMMARY)
   })
 })
 

@@ -16,15 +16,40 @@ const SECTIONS: readonly HandoffSection[] = [
 // The first line of .baton/handoff.md: when it was saved.
 const STAMP = /^<!-- baton handoff, saved (\S+) -->$/
 
+// The sections as the summarizer is told them: the heading quoted, its
+// hint beside it, so the hint does not end up in the heading.
 const structure = (language: Language): string => {
   const { headings } = TEXT[language]
   return [
     PROMPTS.compactIntro,
     ...SECTIONS.map(
-      section => `## ${headings[section]}: ${PROMPTS.sectionHints[section]}`
+      (section, index) =>
+        `${index + 1}. "## ${headings[section]}": ${PROMPTS.sectionHints[section]}`
     ),
     PROMPTS.dataRule,
   ].join('\n')
+}
+
+const isHeading = (line: string, heading: string): boolean =>
+  line.trim().startsWith(`## ${heading}`)
+
+// baton's seven sections out of what the summarizer wrote, without the
+// engine's frame around a compaction summary (its notes to the model, such
+// as to go on without asking, which `/baton resume` must not hand on):
+// from the first heading to the first blank line after the last section's
+// content. Without both headings, the text as it is.
+const extract = (text: string, language: Language): string => {
+  const { headings } = TEXT[language]
+  const lines = text.split(/\r?\n/)
+  const start = lines.findIndex(line => isHeading(line, headings.goal))
+  const last = lines.findIndex(
+    (line, index) => index > start && isHeading(line, headings.next)
+  )
+  if (start < 0 || last < 0) return text.trim()
+  let end = last + 1
+  while (end < lines.length && lines[end]?.trim() === '') end += 1
+  while (end < lines.length && lines[end]?.trim() !== '') end += 1
+  return lines.slice(start, end).join('\n').trim()
 }
 
 // What the summarizer is told: the person's own `/compact` text first, as
@@ -76,6 +101,7 @@ const resumeText = (handoff: Handoff, language: Language): string => {
 const handoff = {
   instructions,
   forkPrompt,
+  extract,
   document,
   parse,
   isFresh,

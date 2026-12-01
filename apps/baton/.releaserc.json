@@ -5,7 +5,7 @@
     "@semantic-release/release-notes-generator",
     "@semantic-release/changelog",
     "@anolilab/semantic-release-pnpm",
-    "./release/syncPluginVersion.mjs",
+    "./release/syncPluginVersion.mts",
     [
       "@semantic-release/git",
       {

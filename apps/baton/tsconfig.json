@@ -23,5 +23,10 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["mod/hooks/**/*.ts", "tests", "vitest.config.ts"]
+  "include": [
+    "mod/hooks/**/*.ts",
+    "tests",
+    "release/**/*.mts",
+    "vitest.config.ts"
+  ]
 }

@@ -16,9 +16,16 @@ const typescriptParser = baseConfig.find(
 
 const engineTyped = ['mod/hooks/**/*.tsx', 'mod/tests/**', 'mod/types/**']
 
+// The release plugin is TypeScript as an ES module (.mts): it gets every
+// rule a .ts file gets.
+const withMts = config =>
+  config.files?.includes('**/*.ts')
+    ? { ...config, files: [...config.files, '**/*.mts'] }
+    : config
+
 export default [
-  ...baseConfig,
-  ...defaultExportConfig,
+  ...baseConfig.map(withMts),
+  ...defaultExportConfig.map(withMts),
   {
     // baseConfig parses `.ts` only; the hooks module is JSX.
     files: ['mod/**/*.tsx'],

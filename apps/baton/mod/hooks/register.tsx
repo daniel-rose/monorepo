@@ -566,7 +566,15 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
 
 const run = async ($: $, ctx: Ctx, command: BatonCommand): Promise<string> => {
   switch (command.kind) {
-    case 'pane':
+    case 'pane': {
+      const opened = await $.ui.open({
+        id: COMMAND.paneId,
+        title: ctx.text.paneTitle,
+      })
+      return opened.isPlaced
+        ? ctx.text.paneOpened
+        : ctx.text.paneNotShown(opened.reason)
+    }
     case 'help':
       return ctx.text.help
     case COMMAND.now:
@@ -771,6 +779,103 @@ const register: Register = (on, rawOptions) => {
       return { text: ctx.text.failed }
     }
   })
+
+  // The panel: the context's fill, the last handoff, the open suggestions
+  // with their quote, the active notes, the team notes. Its buttons are the
+  // only other way to approve a suggestion than `/baton remember ok`.
+  on(
+    'ui.render',
+    { component: 'Pane', requestId: COMMAND.paneId },
+    async ($, e) => {
+      const { Box, Text, Button } = $.ui.resolve(e)
+      const shown = await read($, view)
+      const { text } = ctx
+      // A press runs the action and shows its answer in the panel.
+      const press = (action: () => Promise<string>) => async () => {
+        try {
+          await refresh($, ctx, await action())
+        } catch (error) {
+          report($, ctx, error)
+        }
+      }
+      const percent =
+        shown.contextPercent === undefined
+          ? text.unknown
+          : `${shown.contextPercent} %`
+
+      return (
+        <Box flexDirection='column' gap={1}>
+          <Box flexDirection='column'>
+            <Text bold>{`${text.context}: ${percent}`}</Text>
+            <Text dimColor>{text.threshold(shown.thresholdPercent)}</Text>
+            <Text dimColor>
+              {`${text.lastHandoff}: ${
+                shown.handoffAt === undefined
+                  ? text.none
+                  : handoff.formatTime(shown.handoffAt)
+              }`}
+            </Text>
+          </Box>
+          {!shown.isMemoryOn && <Text dimColor>{text.memoryOff}</Text>}
+          {shown.isMemoryOn && (
+            <Box flexDirection='column'>
+              <Text bold>{text.suggestions}</Text>
+              {shown.isSuggestionsFull && (
+                <Text color='warning'>{text.suggestionsFull}</Text>
+              )}
+              {shown.suggestions.length === 0 && (
+                <Text dimColor>{text.noSuggestions}</Text>
+              )}
+              {shown.suggestions.map(note => (
+                <Box key={`suggestion-${note.id}`} flexDirection='column'>
+                  <Text>{`#${note.id} ${note.text}`}</Text>
+                  <Text dimColor>{`${text.quote}: „${note.quote ?? ''}“`}</Text>
+                  <Box flexDirection='row' gap={1}>
+                    <Button
+                      key={`approve-${note.id}`}
+                      label={text.approve}
+                      variant='primary'
+                      onPress={press(() => approve($, ctx, note.id))}
+                    />
+                    <Button
+                      key={`discard-${note.id}`}
+                      label={text.discard}
+                      onPress={press(() => drop($, ctx, note.id))}
+                    />
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          )}
+          {shown.isMemoryOn && (
+            <Box flexDirection='column'>
+              <Text bold>{text.notes}</Text>
+              {shown.notes.length === 0 && <Text dimColor>{text.noNotes}</Text>}
+              {shown.notes.map(note => (
+                <Box key={`note-${note.id}`} flexDirection='column'>
+                  <Text>{`#${note.id} ${note.text}`}</Text>
+                  <Box flexDirection='row' gap={1}>
+                    <Button
+                      key={`delete-${note.id}`}
+                      label={text.delete}
+                      onPress={press(() => drop($, ctx, note.id))}
+                    />
+                    <Button
+                      key={`team-${note.id}`}
+                      label={text.toTeam}
+                      onPress={press(() => toTeam($, ctx, note.id))}
+                    />
+                  </Box>
+                </Box>
+              ))}
+              <Text dimColor>{text.team(shown.teamCount, shown.teamPath)}</Text>
+            </Box>
+          )}
+          {shown.status !== undefined && <Text dimColor>{shown.status}</Text>}
+        </Box>
+      )
+    }
+  )
 }
 
 // The engine loads the named export `register`.

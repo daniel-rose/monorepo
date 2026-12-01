@@ -22,6 +22,8 @@ const de = {
     '/baton remember team <id> – Notiz in die Team-Notizen verschieben',
   ].join('\n'),
   paneTitle: 'baton',
+  paneOpened: 'Panel geöffnet.',
+  paneNotShown: (reason: string) => `Panel nicht sichtbar: ${reason}`,
   context: 'Kontext',
   threshold: (percent: number) =>
     percent === 0
@@ -115,6 +117,8 @@ const en: typeof de = {
     '/baton remember team <id> – move a note to the team notes',
   ].join('\n'),
   paneTitle: 'baton',
+  paneOpened: 'Panel opened.',
+  paneNotShown: (reason: string) => `Panel not shown: ${reason}`,
   context: 'Context',
   threshold: (percent: number) =>
     percent === 0 ? 'Threshold: auto-compaction only' : `Threshold ${percent}%`,

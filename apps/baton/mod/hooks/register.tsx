@@ -1,0 +1,778 @@
+import type { EngineInterface, Register } from 'claude-code'
+import { atom, read, update } from 'claude-code'
+
+import appendTyped from './appendTyped'
+import COMMAND from './COMMAND'
+import frame from './frame'
+import handoff from './handoff'
+import isTypedSubmission from './isTypedSubmission'
+import LIMITS from './LIMITS'
+import listNotes from './listNotes'
+import newMessagesText from './newMessagesText'
+import noteProblem from './noteProblem'
+import notesFile from './notesFile'
+import OPTIONS from './OPTIONS'
+import parseCommand from './parseCommand'
+import parseSuggestions from './parseSuggestions'
+import paths from './paths'
+import PROMPTS from './PROMPTS'
+import pushDelta from './pushDelta'
+import readOptions from './readOptions'
+import shouldAutoCompact from './shouldAutoCompact'
+import STORAGE from './STORAGE'
+import suggestPrompt from './suggestPrompt'
+import teamNotes from './teamNotes'
+import TEXT from './TEXT'
+import type {
+  BatonCommand,
+  Candidate,
+  Delta,
+  Handoff,
+  Language,
+  NotesFile,
+  Options,
+  Session,
+  View,
+} from './types'
+import validateSuggestions from './validateSuggestions'
+
+// Every helper that gets `$` is a const at the top of this file:
+// `claude plugin validate` follows `$` only into those, and into function
+// declarations elsewhere, which the repository's lint rules forbid. The
+// modules imported above hold no `$`.
+//
+// baton calls no `$.http`, no `$.process` and no `$.store`. It writes only
+// below the repository it runs in, never an instruction file or anything in
+// .claude/ or .git/, and checks every write on the resolved path.
+
+type $ = EngineInterface
+
+// The options and the texts in their language, handed to every helper.
+type Ctx = { options: Options; text: (typeof TEXT)[Language] }
+
+// The folders baton works in, resolved with every link followed: the
+// working copy's root (handoff, team notes) and the repository's main
+// checkout (personal notes, shared by its worktrees).
+type Place = { root: string; main: string }
+
+const SESSION_INITIAL: Session = {
+  typed: [],
+  typedSinceCompact: 0,
+  isSuggesting: false,
+  isCompacting: false,
+  deltas: [],
+}
+
+const VIEW_INITIAL: View = {
+  isMemoryOn: false,
+  contextPercent: undefined,
+  thresholdPercent: OPTIONS.defaults.thresholdPercent,
+  handoffAt: undefined,
+  suggestions: [],
+  notes: [],
+  teamCount: 0,
+  teamPath: OPTIONS.defaults.teamNotesPath,
+  isSuggestionsFull: false,
+  status: undefined,
+}
+
+// Change a tag when its value's shape changes: what an older shape stored
+// before a reload is then read as the initial value.
+const session = atom(
+  { plugin: 'baton', key: 'session' } as const,
+  SESSION_INITIAL,
+  { shape: 'session-1' }
+)
+const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
+  shape: 'view-1',
+})
+
+// A failure of the mod never stops the work: it goes to the debug log, and
+// a short toast says so.
+const report = ($: $, ctx: Ctx, error: unknown): void => {
+  const message = error instanceof Error ? error.message : String(error)
+  $.ui.log(`baton: ${message}`, { to: 'debug' })
+  $.ui.toast(ctx.text.failed)
+}
+
+// --- Where baton may read and write ------------------------------------
+
+const realPathOf = async ($: $, path: string): Promise<string | undefined> => {
+  const stat = await $.fs.stat(path, { resolve: true }).catch(() => undefined)
+  return stat?.realPath
+}
+
+// The project, or undefined outside a repository: memory is off there and
+// nothing is written.
+const locate = async ($: $): Promise<Place | undefined> => {
+  const copy = await $.vcs
+    .detect({ path: await $.session.root() })
+    .catch(() => null)
+  if (copy === null) return undefined
+  const root = await realPathOf($, copy.root)
+  if (root === undefined) return undefined
+  const main =
+    copy.mainRoot === null ? root : await realPathOf($, copy.mainRoot)
+  return { root, main: main ?? root }
+}
+
+// Whether `name` stands in the folder although it did not resolve: a link
+// into nothing, which a write would follow wherever it points.
+const isUnresolvedEntry = async (
+  $: $,
+  folder: string,
+  name: string | undefined
+): Promise<boolean> => {
+  if (name === undefined) return false
+  const entries = await $.fs.list(folder).catch(() => undefined)
+  return entries === undefined || entries.some(entry => entry.name === name)
+}
+
+// Where `segments` below `base` lands once every link of the part that
+// exists is followed; undefined when that is outside `base`, `base` itself,
+// a place baton never touches (paths.isForbidden), or behind an entry that
+// exists but does not resolve.
+const place = async (
+  $: $,
+  base: string,
+  segments: readonly string[]
+): Promise<string | undefined> => {
+  for (let depth = segments.length; depth >= 0; depth -= 1) {
+    const real = await realPathOf($, paths.join(base, segments.slice(0, depth)))
+    if (real === undefined) continue
+    if (await isUnresolvedEntry($, real, segments[depth])) return undefined
+    const full = paths.join(real, segments.slice(depth))
+    const below = paths.below(full, base)
+    return below === undefined || paths.isForbidden(below) ? undefined : full
+  }
+  return undefined
+}
+
+const readBelow = async (
+  $: $,
+  base: string,
+  segments: readonly string[]
+): Promise<string | undefined> => {
+  const path = await place($, base, segments)
+  if (path === undefined || !(await $.fs.exists(path))) return undefined
+  return $.fs.read(path)
+}
+
+// Writes below `base` once the resolved target passed `place`; anything
+// else is refused with an error.
+const writeBelow = async (
+  $: $,
+  base: string,
+  segments: readonly string[],
+  content: string
+): Promise<string> => {
+  const path = await place($, base, segments)
+  if (path === undefined) {
+    throw new Error(`refused to write ${segments.join('/')}`)
+  }
+  await $.fs.write(path, content)
+  return path
+}
+
+// Writes into .baton/, after `.baton/.gitignore` with `*` on its first use:
+// the folder ignores itself, and no tracked file changes.
+const writeBaton = async (
+  $: $,
+  ctx: Ctx,
+  base: string,
+  fileName: string,
+  content: string
+): Promise<string> => {
+  const ignore = [STORAGE.dirName, STORAGE.ignoreFileName]
+  const ignorePath = await place($, base, ignore)
+  if (ignorePath !== undefined && !(await $.fs.exists(ignorePath))) {
+    await writeBelow($, base, ignore, STORAGE.ignoreText)
+    $.ui.toast(ctx.text.ignoreCreated(ignore.join('/')))
+  }
+  return writeBelow($, base, [STORAGE.dirName, fileName], content)
+}
+
+// --- Notes --------------------------------------------------------------
+
+const NOTES = [STORAGE.dirName, STORAGE.notesFileName]
+const HANDOFF = [STORAGE.dirName, STORAGE.handoffFileName]
+
+// The personal notes, an empty file while there is none, or undefined for
+// one baton cannot read, which it then leaves untouched.
+const loadNotes = async (
+  $: $,
+  ctx: Ctx,
+  at: Place
+): Promise<NotesFile | undefined> => {
+  const raw = await readBelow($, at.main, NOTES)
+  if (raw === undefined) return notesFile.empty()
+  const file = notesFile.parse(raw)
+  if (file === undefined) $.ui.toast(ctx.text.notesUnreadable(NOTES.join('/')))
+  return file
+}
+
+const saveNotes = async (
+  $: $,
+  ctx: Ctx,
+  at: Place,
+  file: NotesFile
+): Promise<void> => {
+  await writeBaton(
+    $,
+    ctx,
+    at.main,
+    STORAGE.notesFileName,
+    notesFile.serialize(file)
+  )
+}
+
+const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
+  const segments = paths.relative(ctx.options.teamNotesPath)
+  if (!Array.isArray(segments)) return []
+  const raw = await readBelow($, at.root, segments).catch(() => undefined)
+  return raw === undefined ? [] : teamNotes.parse(raw)
+}
+
+// Whether the engine's own masking finds a credential the patterns missed.
+const isMasked = async ($: $, words: string): Promise<boolean> =>
+  (await $.session.redact(words)) !== words
+
+const queueDelta = async ($: $, delta: Delta): Promise<void> => {
+  await update($, session, value => ({
+    ...value,
+    deltas: pushDelta(value.deltas, delta),
+  }))
+}
+
+// Draws the panel's view again from the files.
+const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
+  const at = await locate($)
+  const file = at === undefined ? undefined : await loadNotes($, ctx, at)
+  const team = at === undefined ? [] : await loadTeam($, ctx, at)
+  const saved =
+    at === undefined ? undefined : await readBelow($, at.root, HANDOFF)
+  const { context } = await $.session.usage()
+  const suggestions =
+    file === undefined ? [] : notesFile.withStatus(file, 'suggested')
+  await update($, view, current => ({
+    ...current,
+    isMemoryOn: at !== undefined,
+    contextPercent: context.percent,
+    thresholdPercent: ctx.options.thresholdPercent,
+    handoffAt: saved === undefined ? undefined : handoff.parse(saved).savedAt,
+    suggestions,
+    notes: file === undefined ? [] : notesFile.withStatus(file, 'active'),
+    teamCount: team.length,
+    teamPath: ctx.options.teamNotesPath,
+    isSuggestionsFull: suggestions.length >= LIMITS.openSuggestionsMax,
+    status: status ?? current.status,
+  }))
+}
+
+// Runs `change` on the personal notes and saves what it answers; a string
+// it answers is the reason nothing changed.
+const changeNotes = async (
+  $: $,
+  ctx: Ctx,
+  change: (file: NotesFile, at: Place) => Promise<NotesFile | string>
+): Promise<string | undefined> => {
+  const at = await locate($)
+  if (at === undefined) return ctx.text.memoryOff
+  const file = await loadNotes($, ctx, at)
+  if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
+  const changed = await change(file, at)
+  if (typeof changed === 'string') return changed
+  await saveNotes($, ctx, at, changed)
+  return undefined
+}
+
+const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
+  const problem = noteProblem(words)
+  if (problem !== undefined) return ctx.text.textProblems[problem]
+  if (await isMasked($, words)) return ctx.text.textProblems.secret
+  const createdAt = new Date(await $.clock.now()).toISOString()
+  let id = 0
+  const refused = await changeNotes($, ctx, async file => {
+    const added = notesFile.add(file, {
+      text: words,
+      origin: 'user',
+      createdAt,
+    })
+    id = added.note.id
+    await queueDelta($, { kind: 'added', id, text: added.note.text })
+    return added.file
+  })
+  return refused ?? ctx.text.noteAdded(id)
+}
+
+const approve = async ($: $, ctx: Ctx, id: number): Promise<string> => {
+  const refused = await changeNotes($, ctx, async file => {
+    const change = notesFile.approve(file, id)
+    if ('error' in change) return ctx.text.noteErrors[change.error](id)
+    await queueDelta($, { kind: 'added', id, text: change.note.text })
+    return change.file
+  })
+  return refused ?? ctx.text.noteApproved(id)
+}
+
+const drop = async ($: $, ctx: Ctx, id: number): Promise<string> => {
+  const refused = await changeNotes($, ctx, async file => {
+    const change = notesFile.drop(file, id)
+    if ('error' in change) return ctx.text.noteErrors[change.error](id)
+    if (change.note.status === 'active') {
+      await queueDelta($, { kind: 'withdrawn', id, text: change.note.text })
+    }
+    return change.file
+  })
+  return refused ?? ctx.text.noteDropped(id)
+}
+
+// Moves an active note into the team notes file. The team's file is written
+// first, so a failed write leaves the note where it was.
+const toTeam = async ($: $, ctx: Ctx, id: number): Promise<string> => {
+  const segments = paths.relative(ctx.options.teamNotesPath)
+  if (!Array.isArray(segments)) {
+    return ctx.text.pathProblems[segments.problem]
+  }
+  let line = ''
+  const refused = await changeNotes($, ctx, async (file, at) => {
+    if ((await place($, at.root, segments)) === undefined) {
+      return ctx.text.pathProblems.outside
+    }
+    const change = notesFile.take(file, id)
+    if ('error' in change) return ctx.text.noteErrors[change.error](id)
+    const appended = teamNotes.append(
+      await readBelow($, at.root, segments),
+      change.note.text
+    )
+    await writeBelow($, at.root, segments, appended.content)
+    line = appended.line
+    return change.file
+  })
+  return refused ?? ctx.text.noteMoved(ctx.options.teamNotesPath, line)
+}
+
+const listAll = async ($: $, ctx: Ctx): Promise<string> => {
+  const at = await locate($)
+  if (at === undefined) return ctx.text.memoryOff
+  const file = await loadNotes($, ctx, at)
+  return file === undefined
+    ? ctx.text.notesUnreadable(NOTES.join('/'))
+    : listNotes(file, ctx.options.language)
+}
+
+// The `baton` context block, or undefined with nothing to say.
+const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
+  const at = await locate($)
+  if (at === undefined) return undefined
+  const file = await loadNotes($, ctx, at)
+  return frame.contextBlock({
+    active: file === undefined ? [] : notesFile.withStatus(file, 'active'),
+    team: await loadTeam($, ctx, at),
+    teamPath: ctx.options.teamNotesPath,
+  })
+}
+
+// --- Handoff --------------------------------------------------------------
+
+const saveHandoff = async (
+  $: $,
+  ctx: Ctx,
+  body: string
+): Promise<string | undefined> => {
+  if (body.trim() === '') return undefined
+  const at = await locate($)
+  if (at === undefined) return undefined
+  return writeBaton(
+    $,
+    ctx,
+    at.root,
+    STORAGE.handoffFileName,
+    handoff.document(body, await $.clock.now())
+  )
+}
+
+const loadHandoff = async ($: $): Promise<Handoff | undefined> => {
+  const at = await locate($)
+  const raw =
+    at === undefined ? undefined : await readBelow($, at.root, HANDOFF)
+  return raw === undefined ? undefined : handoff.parse(raw)
+}
+
+// A hint, never the handoff itself: nothing is injected.
+const announceHandoff = async ($: $, ctx: Ctx): Promise<void> => {
+  const saved = await loadHandoff($)
+  if (
+    saved !== undefined &&
+    handoff.isFresh(saved.savedAt, await $.clock.now())
+  ) {
+    $.ui.toast(ctx.text.handoffAvailable)
+  }
+}
+
+// Compacts through the engine's own compaction, from a timer: a hook holds
+// its turn, and the engine refuses to compact under it. The engine also
+// skips the calling plugin's own `session.compact` hook, so the structure
+// goes along here and the work after it is done here; the flag keeps the
+// hook from doing it twice where it runs after all.
+const compactNow = async ($: $, ctx: Ctx): Promise<void> => {
+  try {
+    await update($, session, value => ({ ...value, isCompacting: true }))
+    const result = await $.session.compact({
+      instructions: handoff.instructions(undefined, ctx.options.language),
+    })
+    if (result.skip !== undefined) {
+      $.ui.toast(ctx.text.compactSkipped(result.skip))
+      return
+    }
+    // What the compaction wrote carries no handle of the transcript it ran
+    // over, which this call never saw.
+    await afterCompaction(
+      $,
+      ctx,
+      newMessagesText(
+        [],
+        result.messages.filter(message => message.handle === undefined)
+      )
+    )
+  } catch (error) {
+    report($, ctx, error)
+  } finally {
+    await update($, session, value => ({ ...value, isCompacting: false }))
+  }
+}
+
+// `/baton save`: a handoff from a fork of the conversation, without
+// compacting. No effort is named: asking for haste in the prompt keeps the
+// conversation's prompt cache.
+const saveFork = async ($: $, ctx: Ctx): Promise<string> => {
+  $.ui.toast(ctx.text.saving)
+  const reply = await $.model.fork({
+    prompt: handoff.forkPrompt(ctx.options.language),
+  })
+  if (!reply.isAnswered) return ctx.text.saveFailed(reply.reason)
+  const path = await saveHandoff($, ctx, reply.text)
+  return path === undefined
+    ? `${ctx.text.shown}\n\n${reply.text}`
+    : ctx.text.saved(path)
+}
+
+// `/baton resume`: the handoff into the prompt box, framed. The person reads
+// it and sends it, or not: it is never submitted for them.
+const resume = async ($: $, ctx: Ctx): Promise<string> => {
+  const saved = await loadHandoff($)
+  if (saved === undefined) return ctx.text.noHandoff
+  const filled = await $.prompt.fill({
+    text: handoff.resumeText(saved, ctx.options.language),
+  })
+  return filled.isFilled ? ctx.text.resumeFilled : ctx.text.resumeFailed
+}
+
+// --- Suggestions -----------------------------------------------------------
+
+// The model's suggestions the engine's masking finds nothing in.
+const unmasked = async (
+  $: $,
+  candidates: readonly Candidate[]
+): Promise<{ clean: Candidate[]; masked: number }> => {
+  const clean: Candidate[] = []
+  for (const candidate of candidates) {
+    const isClean =
+      !(await isMasked($, candidate.text)) &&
+      !(await isMasked($, candidate.quote))
+    if (isClean) clean.push(candidate)
+  }
+  return { clean, masked: candidates.length - clean.length }
+}
+
+// Adds the accepted suggestions to the notes as read now: the person may
+// have changed them while the model ran.
+const keepSuggestions = async (
+  $: $,
+  ctx: Ctx,
+  accepted: readonly Candidate[]
+): Promise<void> => {
+  const createdAt = new Date(await $.clock.now()).toISOString()
+  await changeNotes($, ctx, async file => {
+    let latest = file
+    for (const { text: words, quote } of accepted) {
+      if (notesFile.isKnown(latest, words)) continue
+      latest = notesFile.add(latest, {
+        text: words,
+        quote,
+        origin: 'suggested',
+        createdAt,
+      }).file
+    }
+    return latest
+  })
+  $.ui.toast(ctx.text.suggestionsAdded(accepted.length))
+}
+
+// Runs on a timer after a turn: the typed messages since the last run go
+// to a small model, and what it suggests is kept only once checked. With
+// the suggestions full it asks nothing, and the messages wait.
+const suggest = async ($: $, ctx: Ctx): Promise<void> => {
+  const at = await locate($)
+  const state = await read($, session)
+  if (at === undefined || state.isSuggesting) return
+  const file = await loadNotes($, ctx, at)
+  if (file === undefined) return
+  const openCount = notesFile.withStatus(file, 'suggested').length
+  if (openCount >= LIMITS.openSuggestionsMax) {
+    await update($, view, current => ({ ...current, isSuggestionsFull: true }))
+    return
+  }
+  const typed = state.typed
+  const known = file.notes.map(note => note.text)
+  await update($, session, value => ({ ...value, isSuggesting: true }))
+  try {
+    const reply = await $.model.complete({
+      model: ctx.options.suggestModel,
+      system: PROMPTS.suggestSystem,
+      prompt: suggestPrompt(typed, known),
+      maxTokens: LIMITS.suggestMaxTokens,
+      timeoutMs: LIMITS.suggestTimeoutMs,
+    })
+    if (!reply.isAnswered) {
+      $.ui.log(`baton: no suggestions (${reply.reason})`, { to: 'debug' })
+      return
+    }
+    const { candidates, malformed } = parseSuggestions(reply.text)
+    const { clean, masked } = await unmasked($, candidates)
+    const { accepted, rejected } = validateSuggestions({
+      candidates: clean,
+      typed,
+      known,
+      openCount,
+    })
+    $.ui.log(
+      `baton: ${accepted.length} suggested; refused ${JSON.stringify({ ...rejected, malformed, masked })}`,
+      { to: 'debug' }
+    )
+    if (accepted.length > 0) await keepSuggestions($, ctx, accepted)
+  } finally {
+    // The messages this run read are done with, whatever came of it.
+    await update($, session, value => ({
+      ...value,
+      isSuggesting: false,
+      typed: value.typed.slice(typed.length),
+    }))
+    await refresh($, ctx)
+  }
+}
+
+// --- Commands --------------------------------------------------------------
+
+const run = async ($: $, ctx: Ctx, command: BatonCommand): Promise<string> => {
+  switch (command.kind) {
+    case 'pane':
+    case 'help':
+      return ctx.text.help
+    case COMMAND.now:
+      $.clock.after(0, () => void compactNow($, ctx))
+      return ctx.text.compacting
+    case COMMAND.save:
+      return saveFork($, ctx)
+    case COMMAND.resume:
+      return resume($, ctx)
+    case COMMAND.remember:
+      return remember($, ctx, command.text)
+    case COMMAND.list:
+      return listAll($, ctx)
+    case COMMAND.ok:
+      return approve($, ctx, command.id)
+    case COMMAND.drop:
+      return drop($, ctx, command.id)
+    case COMMAND.team:
+      return toTeam($, ctx, command.id)
+  }
+}
+
+// --- After a turn ----------------------------------------------------------
+
+// Compacts at the threshold, else runs the suggestions once enough was
+// typed. Both start on a timer, so the turn's end waits for neither, and
+// nothing runs while nobody works.
+const afterTurn = async ($: $, ctx: Ctx): Promise<void> => {
+  const { context } = await $.session.usage()
+  const state = await read($, session)
+  await update($, view, current => ({
+    ...current,
+    contextPercent: context.percent,
+  }))
+  const { options } = ctx
+  if (
+    shouldAutoCompact(
+      context.percent,
+      options.thresholdPercent,
+      state.typedSinceCompact
+    )
+  ) {
+    $.ui.toast(ctx.text.compacting)
+    $.clock.after(0, () => void compactNow($, ctx))
+  } else if (
+    options.suggestions &&
+    !state.isSuggesting &&
+    state.typed.length >= options.suggestEvery
+  ) {
+    $.clock.after(
+      0,
+      () => void suggest($, ctx).catch(error => report($, ctx, error))
+    )
+  }
+}
+
+// Takes a typed message into the suggestions' buffer (when they learn) and
+// answers the note changes the model has not heard yet, now handed over.
+const takeTyped = async (
+  $: $,
+  ctx: Ctx,
+  words: string
+): Promise<string | undefined> => {
+  const learns = ctx.options.suggestions && (await locate($)) !== undefined
+  const before = await read($, session)
+  await update($, session, value => ({
+    ...value,
+    typed: learns
+      ? appendTyped(value.typed, words, LIMITS.typedMaxChars)
+      : value.typed,
+    typedSinceCompact: value.typedSinceCompact + 1,
+    deltas: value.deltas.slice(before.deltas.length),
+  }))
+  return frame.deltas(before.deltas)
+}
+
+// After a compaction of the main conversation: the context block goes out
+// again with every note, so queued changes are told; what the summarizer
+// wrote is the last handoff.
+const afterCompaction = async (
+  $: $,
+  ctx: Ctx,
+  summary: string
+): Promise<void> => {
+  await update($, session, value => ({
+    ...value,
+    typedSinceCompact: 0,
+    deltas: [],
+  }))
+  await saveHandoff($, ctx, summary)
+  await refresh($, ctx)
+}
+
+const register: Register = (on, rawOptions) => {
+  const options = readOptions(rawOptions)
+  const ctx: Ctx = { options, text: TEXT[options.language] }
+
+  on('session.start', async ($, e, next) => {
+    const started = await next(e)
+    try {
+      await $.command.register({
+        name: COMMAND.name,
+        description: ctx.text.commandDescription,
+        argumentHint: ctx.text.argumentHint,
+      })
+      await refresh($, ctx)
+      await announceHandoff($, ctx)
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return started
+  })
+
+  // The person's own messages, and nothing else, feed the suggestions.
+  on('prompt.submit', async ($, e, next) => {
+    if (!isTypedSubmission(e)) return next(e)
+    let note: string | undefined
+    try {
+      note = await takeTyped($, ctx, e.text)
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return note === undefined
+      ? next(e)
+      : next({ ...e, context: [...(e.context ?? []), note] })
+  })
+
+  // Active personal notes and the team notes, framed as reference below the
+  // person; suggestions never.
+  on('prompt.context', async ($, e, next) => {
+    const result = await next(e)
+    try {
+      const block = await contextText($, ctx)
+      if (block === undefined) return result
+      return {
+        ...result,
+        blocks: [
+          ...result.blocks.filter(one => one.name !== PROMPTS.contextBlockName),
+          { name: PROMPTS.contextBlockName, text: block },
+        ],
+      }
+    } catch (error) {
+      report($, ctx, error)
+      return result
+    }
+  })
+
+  // Every compaction of the main conversation gets the handoff structure
+  // after the person's own /compact text. A subagent's is left alone.
+  on('session.compact', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    const instructions = e.instructions?.includes(PROMPTS.compactIntro)
+      ? e.instructions
+      : handoff.instructions(e.instructions, options.language)
+    const result = await next({ ...e, instructions })
+    if (e.trigger === 'precompute' || result.messages === undefined) {
+      return result
+    }
+    try {
+      if ((await read($, session)).isCompacting) return result
+      await afterCompaction(
+        $,
+        ctx,
+        newMessagesText(e.messages, result.messages)
+      )
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return result
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId !== undefined || e.reason !== 'answer') return result
+    try {
+      await afterTurn($, ctx)
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return result
+  })
+
+  // /clear ends the conversation, and the typed messages and queued changes
+  // with it. No session.start follows, so the handoff is announced here.
+  on('session.end', async ($, e, next) => {
+    try {
+      await update($, session, () => SESSION_INITIAL)
+      if (e.reason === 'clear') await announceHandoff($, ctx)
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return next(e)
+  })
+
+  on('command.run', { command: COMMAND.name }, async ($, e) => {
+    try {
+      const answer = await run($, ctx, parseCommand(e.args))
+      await refresh($, ctx, answer)
+      return { text: answer }
+    } catch (error) {
+      report($, ctx, error)
+      return { text: ctx.text.failed }
+    }
+  })
+}
+
+// The engine loads the named export `register`.
+// eslint-disable-next-line no-restricted-syntax
+export { register }

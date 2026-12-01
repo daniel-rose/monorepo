@@ -1,0 +1,53 @@
+{
+  "name": "baton",
+  "version": "0.0.0",
+  "description": "Structured handoffs over the built-in compaction, and project notes learned only from what you type, injected only after you approve them.",
+  "author": { "name": "Daniel Rose" },
+  "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/baton",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Language of the panel, the messages and the handoff's headings (de or en).",
+      "default": "de",
+      "options": ["de", "en"]
+    },
+    "threshold_percent": {
+      "type": "number",
+      "title": "Compaction threshold (%)",
+      "description": "baton compacts after a turn once the context window is this full. 0 leaves it to the built-in auto-compaction, still with baton's structure.",
+      "default": 70,
+      "min": 0,
+      "max": 95
+    },
+    "suggestions": {
+      "type": "boolean",
+      "title": "Suggest notes",
+      "description": "Let a small model suggest project notes from the messages you type. Suggestions take effect only once you approve them.",
+      "default": true
+    },
+    "suggest_every": {
+      "type": "number",
+      "title": "Suggest every N messages",
+      "description": "How many typed messages a suggestion run waits for.",
+      "default": 8,
+      "min": 1,
+      "max": 100
+    },
+    "suggest_model": {
+      "type": "string",
+      "title": "Suggestion model",
+      "description": "The model of the suggestion runs (haiku or sonnet).",
+      "default": "haiku",
+      "options": ["haiku", "sonnet"]
+    },
+    "team_notes_path": {
+      "type": "string",
+      "title": "Team notes file",
+      "description": "The team's notes, a Markdown list, relative to the repository root.",
+      "default": "docs/claude-notes.md"
+    }
+  }
+}

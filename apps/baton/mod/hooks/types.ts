@@ -1,6 +1,18 @@
+import type { Note } from '../types'
 import type COMMAND from './COMMAND'
 import type OPTIONS from './OPTIONS'
 import type STORAGE from './STORAGE'
+
+// The values baton keeps in $.state are spelled in the contract, which
+// `claude plugin validate` wants self-contained.
+export type {
+  Delta,
+  Note,
+  NoteOrigin,
+  NoteStatus,
+  Session,
+  View,
+} from '../types'
 
 export type Language = (typeof OPTIONS.languages)[number]
 export type SuggestModel = (typeof OPTIONS.suggestModels)[number]
@@ -14,23 +26,6 @@ export type Options = {
   suggestEvery: number
   suggestModel: SuggestModel
   teamNotesPath: string
-}
-
-// Who wrote a note: the person (`/baton remember`) or the model (a
-// suggestion, verified against a quote the person typed).
-export type NoteOrigin = 'user' | 'suggested'
-
-// A suggestion waits for approval and is never injected; an active note is.
-export type NoteStatus = 'suggested' | 'active'
-
-export type Note = {
-  id: number
-  text: string
-  origin: NoteOrigin
-  status: NoteStatus
-  // The words of a typed message a suggestion rests on.
-  quote?: string
-  createdAt: string
 }
 
 // .baton/notes.json, format 1.
@@ -65,14 +60,6 @@ export type Validated = {
   rejected: Partial<Record<Rejection, number>>
 }
 
-// A change to the notes the model has to hear before the next compaction:
-// the `baton` context block goes out once per conversation.
-export type Delta = {
-  kind: 'added' | 'withdrawn'
-  id: number
-  text: string
-}
-
 // `/baton …`, parsed.
 export type BatonCommand =
   | { kind: 'pane' }
@@ -104,26 +91,3 @@ export type Submission = {
 }
 
 export type SecretPattern = { rule: string; pattern: RegExp }
-
-// The panel's view, mirrored in $.state so a write redraws the pane.
-export type View = {
-  isMemoryOn: boolean
-  contextPercent: number | undefined
-  handoffAt: number | undefined
-  suggestions: Note[]
-  notes: Note[]
-  teamCount: number
-  teamPath: string
-  isSuggestionsFull: boolean
-  status: string | undefined
-}
-
-// What the mod keeps for the running session.
-export type Session = {
-  // Typed messages since the last suggestion run (newest last).
-  typed: string[]
-  // Typed messages since the last compaction: the auto-compaction cooldown.
-  typedSinceCompact: number
-  isSuggesting: boolean
-  deltas: Delta[]
-}

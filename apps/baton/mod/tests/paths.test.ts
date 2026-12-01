@@ -1,0 +1,139 @@
+import { expect, test } from 'claude-code/testing'
+
+import batonEngine from './batonEngine'
+
+const { root, setUp, start, baton, notesPath } = batonEngine
+
+const withNote = async ($: Parameters<typeof start>[0]): Promise<void> => {
+  await start($)
+  await baton($, 'remember Squash merges only.')
+}
+
+test('moves a note into the team notes and shows the line', async ($, on) => {
+  const disk = setUp(on, {
+    files: { [`${root}/docs/claude-notes.md`]: '# Notes\n- One\n' },
+  })
+  await withNote($)
+
+  expect(await baton($, 'remember team 1')).toBe(
+    'In docs/claude-notes.md ergänzt (Commit und PR macht ihr selbst):\n- Squash merges only.'
+  )
+  expect(disk.files.get(`${root}/docs/claude-notes.md`)).toBe(
+    '# Notes\n- One\n- Squash merges only.\n'
+  )
+  expect(await baton($, 'remember list')).toBe(
+    'Keine Notizen und keine Vorschläge.'
+  )
+})
+
+test(
+  'refuses a team path with ..',
+  { options: { team_notes_path: '../notes.md' } },
+  async ($, on) => {
+    const disk = setUp(on)
+    await withNote($)
+
+    expect(await baton($, 'remember team 1')).toBe(
+      'Der Pfad darf kein „..“ enthalten.'
+    )
+    expect(disk.files.has('/work/notes.md')).toBe(false)
+    expect(await baton($, 'remember list')).toBe(
+      'Aktiv:\n#1 Squash merges only.'
+    )
+  }
+)
+
+test(
+  'refuses an absolute team path',
+  { options: { team_notes_path: '/etc/notes.md' } },
+  async ($, on) => {
+    const disk = setUp(on)
+    await withNote($)
+
+    expect(await baton($, 'remember team 1')).toBe(
+      'Der Pfad muss relativ zum Projekt sein.'
+    )
+    expect(disk.files.has('/etc/notes.md')).toBe(false)
+  }
+)
+
+test('refuses a team path through a link out of the project', async ($, on) => {
+  const disk = setUp(on, {
+    links: { [`${root}/docs`]: '/home/jane/docs' },
+    files: { '/home/jane/docs/claude-notes.md': '- Private\n' },
+  })
+  await withNote($)
+
+  expect(await baton($, 'remember team 1')).toBe(
+    'Der Pfad führt aus dem Projekt hinaus.'
+  )
+  expect(disk.files.get('/home/jane/docs/claude-notes.md')).toBe('- Private\n')
+  expect(await baton($, 'remember list')).toBe('Aktiv:\n#1 Squash merges only.')
+})
+
+test('refuses a team file that links to CLAUDE.md', async ($, on) => {
+  const disk = setUp(on, {
+    links: { [`${root}/docs/claude-notes.md`]: `${root}/CLAUDE.md` },
+    files: { [`${root}/CLAUDE.md`]: '# Rules\n' },
+  })
+  await withNote($)
+
+  expect(await baton($, 'remember team 1')).toBe(
+    'Der Pfad führt aus dem Projekt hinaus.'
+  )
+  expect(disk.files.get(`${root}/CLAUDE.md`)).toBe('# Rules\n')
+})
+
+test(
+  'refuses .claude/ as the team path',
+  { options: { team_notes_path: '.claude/rules/notes.md' } },
+  async ($, on) => {
+    const disk = setUp(on)
+    await withNote($)
+
+    expect(await baton($, 'remember team 1')).toBe(
+      'Dorthin schreibt baton nie (CLAUDE.md, AGENTS.md, .claude/, .git/).'
+    )
+    expect(disk.files.has(`${root}/.claude/rules/notes.md`)).toBe(false)
+  }
+)
+
+for (const [target, files] of [
+  ['to a folder', { '/tmp/elsewhere/kept': 'x' }],
+  ['into nothing', {}],
+] as const) {
+  test(`writes no note through a .baton link out of the project (${target})`, async ($, on) => {
+    const disk = setUp(on, {
+      links: { [`${root}/.baton`]: '/tmp/elsewhere' },
+      files,
+    })
+    await start($)
+
+    expect(await baton($, 'remember Squash merges only.')).toBe(
+      'baton: Fehler, Details im Debug-Log (claude --debug).'
+    )
+    expect(
+      [...disk.files.keys()].filter(path => path.startsWith('/tmp/elsewhere/.'))
+    ).toEqual([])
+  })
+}
+
+test('keeps personal notes in the main checkout of a worktree', async ($, on) => {
+  const disk = setUp(on, { mainRoot: '/work/main' })
+  await start($)
+
+  await baton($, 'remember Squash merges only.')
+
+  expect(disk.files.has(notesPath('/work/main'))).toBe(true)
+  expect(disk.files.has(notesPath())).toBe(false)
+})
+
+test('keeps nothing outside a repository', async ($, on) => {
+  const disk = setUp(on, { isRepo: false })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Gedächtnis aus: kein Repository. Die Übergabe-Struktur bleibt aktiv.'
+  )
+  expect(disk.files.size).toBe(0)
+})

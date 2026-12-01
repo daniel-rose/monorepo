@@ -1,0 +1,250 @@
+import type { On } from 'claude-code'
+import type { Engine } from 'claude-code/testing'
+import { mock } from 'claude-code/testing'
+
+const ROOT = '/work/repo'
+const NOW = Date.UTC(2026, 11, 1, 10, 0, 0)
+const USAGE = {
+  input_tokens: 10,
+  output_tokens: 10,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 0,
+}
+
+// What the engine beneath the mod holds and was asked: a file system of
+// files and symbolic links (`links`: a path and where it leads), and every
+// toast, prompt fill and model request.
+type Disk = {
+  files: Map<string, string>
+  links: Map<string, string>
+  dirs: Set<string>
+  toasts: string[]
+  // What the mod logged for the debug log.
+  logs: string[]
+  filled: string[]
+  submitted: string[]
+  // What the model read beside each submitted prompt.
+  contexts: (readonly string[])[]
+  prompts: string[]
+  compactions: { instructions?: string; agentId?: string }[]
+  percent: number | undefined
+  // Work the mod left on a timer waits for `clock.advance`.
+  clock: ReturnType<typeof mock.clock>
+}
+
+type SetUp = {
+  // No repository: vcs.detect answers null.
+  isRepo?: boolean
+  // The repository's main checkout, when the session runs in a worktree.
+  mainRoot?: string
+  files?: Readonly<Record<string, string>>
+  links?: Readonly<Record<string, string>>
+  // What the suggestion model answers.
+  answer?: string
+  percent?: number
+}
+
+const resolve = (disk: Disk, path: string): string => {
+  for (const [link, target] of disk.links) {
+    if (path === link || path.startsWith(`${link}/`)) {
+      return resolve(disk, `${target}${path.slice(link.length)}`)
+    }
+  }
+  return path
+}
+
+const isDir = (disk: Disk, path: string): boolean =>
+  path === '/' ||
+  disk.dirs.has(path) ||
+  [...disk.files.keys(), ...disk.links.values()].some(file =>
+    file.startsWith(`${path}/`)
+  )
+
+// A folder and every folder above it.
+const withParents = (path: string): string[] =>
+  path
+    .split('/')
+    .slice(1)
+    .map((_, index, parts) => `/${parts.slice(0, index + 1).join('/')}`)
+
+// The engine beneath the mod: a repository at ROOT, the session's usage,
+// the engine's masking (none), its file system in memory, the suggestion
+// model, the prompt box and the compaction.
+const setUp = (on: On, given: SetUp = {}): Disk => {
+  const disk: Disk = {
+    files: new Map(Object.entries(given.files ?? {})),
+    links: new Map(Object.entries(given.links ?? {})),
+    dirs: new Set([
+      ...withParents(ROOT),
+      ...withParents(given.mainRoot ?? ROOT),
+    ]),
+    toasts: [],
+    logs: [],
+    filled: [],
+    submitted: [],
+    contexts: [],
+    prompts: [],
+    compactions: [],
+    percent: given.percent,
+    clock: mock.clock(on, { now: NOW }),
+  }
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('prompt.context', (_, e) => ({ blocks: e.blocks }))
+  on('session.root', () => ({ value: ROOT }))
+  on('vcs.detect', () =>
+    given.isRepo === false
+      ? null
+      : {
+          vcs: 'git',
+          root: ROOT,
+          mainRoot: given.mainRoot ?? ROOT,
+          revision: null,
+          branch: 'main',
+          defaultBranch: 'main',
+          remote: null,
+        }
+  )
+  on('session.usage', () => ({
+    value: {
+      startedAt: NOW,
+      context: {
+        window: 200_000,
+        ...(disk.percent === undefined ? {} : { percent: disk.percent }),
+      },
+      rateLimits: [],
+    },
+  }))
+  on('session.redact', (_, e) => ({ value: e.text }))
+  on('fs.stat', (_, e) => {
+    const real = resolve(disk, e.path)
+    const kind = disk.files.has(real)
+      ? 'file'
+      : isDir(disk, real)
+        ? 'dir'
+        : undefined
+    if (kind === undefined) return { deny: `ENOENT: ${e.path}` }
+    return {
+      value: {
+        kind,
+        size: disk.files.get(real)?.length ?? 0,
+        mtimeMs: 0,
+        isLink: disk.links.has(e.path),
+        ...(e.resolve ? { realPath: real } : {}),
+      },
+    }
+  })
+  on('fs.exists', (_, e) => {
+    const real = resolve(disk, e.path)
+    return { value: disk.files.has(real) || isDir(disk, real) }
+  })
+  on('fs.list', (_, e) => {
+    const real = resolve(disk, e.path)
+    if (!isDir(disk, real)) return { deny: `ENOENT: ${e.path}` }
+    const names = new Set(
+      [...disk.files.keys(), ...disk.links.keys(), ...disk.dirs]
+        .filter(path => path.startsWith(`${real}/`))
+        .map(path => path.slice(real.length + 1).split('/')[0] ?? '')
+    )
+    return {
+      value: [...names].map(name => ({
+        name,
+        kind: disk.files.has(`${real}/${name}`) ? 'file' : 'dir',
+        size: 0,
+        mtimeMs: 0,
+        isLink: disk.links.has(`${real}/${name}`),
+      })),
+    }
+  })
+  on('fs.read', (_, e) => {
+    const text = disk.files.get(resolve(disk, e.path))
+    return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
+  })
+  on('fs.write', (_, e) => {
+    disk.files.set(resolve(disk, e.path), e.text)
+    return { value: undefined }
+  })
+  on('ui.toast', (_, e) => {
+    disk.toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('ui.log', (_, e) => {
+    disk.logs.push(e.text)
+    return { value: undefined }
+  })
+  on('model.complete', (_, e) => {
+    disk.prompts.push(e.prompt)
+    return {
+      value: { isAnswered: true, text: given.answer ?? '', usage: USAGE },
+    }
+  })
+  on('prompt.fill', (_, e) => {
+    disk.filled.push(e.text)
+    return { isFilled: true, text: e.text, cursor: e.text.length }
+  })
+  on('prompt.submit', (_, e) => {
+    disk.submitted.push(e.text)
+    disk.contexts.push(e.context ?? [])
+    return { text: e.text }
+  })
+  on('session.compact', (_, e) => {
+    disk.compactions.push({
+      ...(e.instructions === undefined ? {} : { instructions: e.instructions }),
+      ...(e.agentId === undefined ? {} : { agentId: e.agentId }),
+    })
+    return {
+      messages: [{ role: 'user', text: '## Ziel\nShip baton.', toolUses: [] }],
+    }
+  })
+  return disk
+}
+
+const start = ($: Engine) =>
+  $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+
+const baton = async ($: Engine, args = '') =>
+  (
+    await $.command.run({
+      command: 'baton',
+      args,
+      origin: { kind: 'composer' },
+      presentation: { isFullscreen: false, columns: 100 },
+    })
+  ).text
+
+// A message the person typed, as the engine raises it.
+const type = ($: Engine, text: string) =>
+  $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
+
+const context = async ($: Engine): Promise<string | undefined> =>
+  (await $.prompt.context({ blocks: [] })).blocks.find(
+    block => block.name === 'baton'
+  )?.text
+
+const turn = ($: Engine) =>
+  $.turn.complete({
+    answer: 'Done.',
+    durationMs: 1_000,
+    isAborted: false,
+    turnId: 't1',
+    reason: 'answer',
+  })
+
+const notesPath = (root = ROOT) => `${root}/.baton/notes.json`
+
+// The engine tests' set-up and the acts they drive.
+const batonEngine = {
+  root: ROOT,
+  now: NOW,
+  setUp,
+  start,
+  baton,
+  type,
+  context,
+  turn,
+  notesPath,
+} as const
+
+export default batonEngine

@@ -85,5 +85,11 @@ export default defineConfig({
       },
     },
   },
-  plugins: [react(), dts({ tsconfig: './tsconfig.app.json' })],
+  plugins: [
+    react(),
+    // typecheck runs the plugin's tsc generator, which is TypeScript 6
+    // (`typescript` in the catalog), while `tsc -b` checks with TypeScript 7:
+    // the build fails on type errors either version reports.
+    dts({ tsconfig: './tsconfig.app.json', typecheck: true }),
+  ],
 })

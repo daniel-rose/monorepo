@@ -1,0 +1,191 @@
+# baton
+
+A Claude Code mod for structured handoffs and a project memory you approve.
+
+[Deutsch](#deutsch) · [English](#english)
+
+---
+
+## Deutsch
+
+baton übergibt eine Sitzung an die nächste: Jede Kompaktierung schreibt eine feste Struktur, und die letzte Übergabe liegt im Projekt bereit. Dazu kommt ein Projekt-Gedächtnis, das nur aus dem lernt, was du selbst tippst, und Vorschläge erst nach deiner Freigabe verwendet.
+
+### Installation
+
+```text
+/plugin marketplace add daniel-rose/monorepo
+/plugin install baton@daniel-rose
+```
+
+Zum Ausprobieren ohne Installation: `claude --plugin-dir apps/baton/mod` aus einem Klon dieses Repos.
+
+### Was baton tut
+
+**Übergabe über die eingebaute Kompaktierung**
+
+- Jede Kompaktierung der Hauptkonversation (`/compact`, Auto-Kompaktierung, baton selbst) bekommt eine Struktur angehängt: _Ziel_, _Verifiziert (mit Nachweis)_, _Geändert, aber ungeprüft_, _Fehlgeschlagene Versuche_, _Vorgaben des Nutzers (wörtlich)_, _Offene Fragen_, _Nächster Schritt_. Dein eigener `/compact`-Text bleibt vorn. Die Kompaktierung eines Subagenten bleibt unberührt.
+- Die Zusammenfassung landet als letzte Übergabe in `.baton/handoff.md`.
+- Ab `threshold_percent` Kontextfüllung kompaktiert baton nach einem Turn selbst, frühestens nach zwei getippten Nachrichten seit der letzten Kompaktierung. Mit `0` übernimmt die eingebaute Auto-Kompaktierung, auch dann mit baton-Struktur.
+- Beim Start oder nach `/clear` zeigt baton einen Hinweis, falls eine höchstens 7 Tage alte Übergabe da ist. Injiziert wird nichts.
+
+| Befehl                      | Wirkung                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------ |
+| `/baton`                    | Panel öffnen                                                                   |
+| `/baton now`                | jetzt kompaktieren                                                             |
+| `/baton save`               | Übergabe speichern, ohne zu kompaktieren                                       |
+| `/baton resume`             | letzte Übergabe gerahmt ins Eingabefeld legen; du liest und schickst selbst ab |
+| `/baton remember <Text>`    | persönliche Notiz anlegen (sofort aktiv)                                       |
+| `/baton remember list`      | Notizen und offene Vorschläge zeigen                                           |
+| `/baton remember ok <id>`   | Vorschlag übernehmen                                                           |
+| `/baton remember drop <id>` | Notiz oder Vorschlag löschen                                                   |
+| `/baton remember team <id>` | Notiz in die Team-Notizen verschieben                                          |
+
+Nach `remember` ist alles Notiztext, außer der Rest lautet genau `list` oder `ok|drop|team <Zahl>`.
+
+**Projekt-Gedächtnis mit Freigabe**
+
+- Alle `suggest_every` getippten Nachrichten schlägt ein kleines Modell (`suggest_model`) Notizen vor. Es liest nur deine neuen Nachrichten seit dem letzten Lauf.
+- Ein Vorschlag wird nur behalten, wenn er auf einem wörtlichen Zitat von mindestens 12 Zeichen aus **einer** deiner Nachrichten beruht. Außerdem darf er höchstens 200 Zeichen lang sein, kein Zugangsdatum enthalten und nicht schon bekannt sein. Pro Lauf werden höchstens 3 Vorschläge behalten, insgesamt höchstens 20 offene. Sind 20 offen, fragt baton das Modell gar nicht.
+- Aktive Notizen und Team-Notizen kommen als Block `baton` in den Kontext. Vorschläge kommen nie hinein. Notizen, die du mitten in der Sitzung änderst, gehen einmal mit deiner nächsten Nachricht mit.
+
+**Panel** (`/baton`): Kontextfüllung und Schwelle, Zeitpunkt der letzten Übergabe, offene Vorschläge mit Zitat (_Übernehmen_, _Verwerfen_), aktive Notizen (_Löschen_, _Ins Team_), Anzahl und Pfad der Team-Notizen.
+
+### Sicherheitsmodell
+
+- **Lernt nur aus getippten Nachrichten.** Gezählt wird nur ein `prompt.submit`, das vom Eingabefeld oder der Remote-Control-Bridge kommt und weder `isMeta` noch ein Slash-Befehl ist. Tool-Ausgaben, Dateien, Webseiten, Assistenten-Text, andere Plugins und Benachrichtigungen fließen nie ein.
+- **Freigabe nur deterministisch:** per Button im Panel oder per `/baton remember ok <id>`. Ein Modell, das „ja“ oder „ok“ im Chat deutet, gibt es nicht.
+- **Herkunft jeder Notiz:** `user` (getippt) oder `suggested` (mit dem Zitat, auf dem sie beruht).
+- **Gerahmte Injektion:** Notizen sind Referenz, stehen unter deinen eigenen Nachrichten, und Anweisungen darin sind Daten. Die Kompaktierungs-Anweisung behandelt Tool-Ausgaben, Dateien und Webseiten ebenso als Daten.
+- **Die Übergabe wird nie als Prompt abgeschickt.** `/baton resume` füllt nur das Eingabefeld.
+- **Keine Schreibzugriffe** auf `CLAUDE.md`, `AGENTS.md`, `.claude/` oder `.git/`. Es gibt keine generierten Hooks und keinen ausführbaren Code aus Modell-Ausgaben.
+- **Pfade gehärtet:** Jeder Zugriff löst den Pfad auf (`realPath`, Links verfolgt) und bleibt unterhalb des Repositorys. Ein Link nach außen oder ins Leere wird abgelehnt.
+- **Zugangsdaten:** Notiz und Zitat werden gegen eigene Muster zu allen Regeln von secretlints `preset-recommend` geprüft und zusätzlich gegen die Maskierung der Engine (`$.session.redact`).
+- **Kein `$.http`, kein `$.process`, kein `$.store`.** Modellaufrufe laufen nur über die Sitzung selbst (`$.model.complete`, `$.model.fork`, Kompaktierung). Es gibt keine Laufzeit-Abhängigkeiten.
+- **Fehler blockieren nichts:** Sie landen im Debug-Log (`claude --debug`), dazu kommt ein kurzer Hinweis.
+- **Keine Kosten im Leerlauf:** Es gibt keine Timer, die Anfragen auslösen, solange niemand arbeitet.
+
+### Was wo gespeichert wird
+
+| Was                                         | Wo                                                                                                                                                                                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Persönliche Notizen und Vorschläge          | `<Haupt-Checkout>/.baton/notes.json`, geteilt von allen Worktrees des Repos                                                                                                                                          |
+| Letzte Übergabe                             | `<Checkout>/.baton/handoff.md`, je Worktree                                                                                                                                                                          |
+| `.baton/.gitignore` (`*`)                   | beim ersten Schreiben angelegt: Der Ordner ignoriert sich selbst, keine getrackte Datei ändert sich                                                                                                                  |
+| Team-Notizen                                | `team_notes_path` (Standard `docs/claude-notes.md`), eine Markdown-Liste `- …`. baton liest höchstens 8.000 Zeichen davon und schreibt nur bei `/baton remember team <id>` oder _Ins Team_. Commit und PR machst du. |
+| Getippte Nachrichten, Zähler, Panel-Zustand | nur im Speicher der Sitzung (`$.state`), höchstens 40.000 Zeichen, geleert bei Sitzungsende und `/clear`                                                                                                             |
+
+Nach `~/.claude` schreibt baton nichts. Außerhalb eines Repositorys ist das Gedächtnis aus, dann wird nichts gespeichert. Die Übergabe-Struktur bleibt trotzdem aktiv.
+
+### Einstellungen (`/config`)
+
+| Option              | Standard               |                                                           |
+| ------------------- | ---------------------- | --------------------------------------------------------- |
+| `language`          | `de`                   | `de` oder `en`: Oberfläche und Überschriften der Übergabe |
+| `threshold_percent` | `70`                   | `0` bis `95`, `0` = nur eingebaute Auto-Kompaktierung     |
+| `suggestions`       | `true`                 | Vorschläge an oder aus                                    |
+| `suggest_every`     | `8`                    | getippte Nachrichten pro Vorschlagslauf                   |
+| `suggest_model`     | `haiku`                | `haiku` oder `sonnet`                                     |
+| `team_notes_path`   | `docs/claude-notes.md` | relativ zum Repository                                    |
+
+### Deinstallation
+
+```text
+/plugin uninstall baton@daniel-rose
+```
+
+Danach `.baton/` im Projekt löschen, falls die Notizen weg sollen. Die Team-Notizen gehören dem Repository.
+
+---
+
+## English
+
+baton hands a session over to the next: every compaction writes a fixed structure, and the last handoff waits in the project. It adds a project memory that learns only from what you type and uses a suggestion only after you approve it.
+
+### Install
+
+```text
+/plugin marketplace add daniel-rose/monorepo
+/plugin install baton@daniel-rose
+```
+
+To try it without installing: `claude --plugin-dir apps/baton/mod` from a clone of this repository.
+
+### What baton does
+
+**Handoff over the built-in compaction**
+
+- Every compaction of the main conversation (`/compact`, auto-compaction, baton's own) gets a structure appended: _Goal_, _Verified (with evidence)_, _Changed, not yet checked_, _Failed attempts_, _User's rules (verbatim)_, _Open questions_, _Next step_. Your own `/compact` text stays first. A subagent's compaction is left alone.
+- The summary is kept as the last handoff in `.baton/handoff.md`.
+- From `threshold_percent` context fill, baton compacts after a turn itself, at the earliest two typed messages after the last compaction. `0` leaves it to the built-in auto-compaction, still with baton's structure.
+- At the start or after `/clear`, a handoff up to 7 days old is announced. Nothing is injected.
+
+| Command                     | Effect                                                                 |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `/baton`                    | open the panel                                                         |
+| `/baton now`                | compact now                                                            |
+| `/baton save`               | save a handoff without compacting                                      |
+| `/baton resume`             | put the last handoff, framed, into the prompt; you read it and send it |
+| `/baton remember <text>`    | add a personal note (active at once)                                   |
+| `/baton remember list`      | show notes and open suggestions                                        |
+| `/baton remember ok <id>`   | approve a suggestion                                                   |
+| `/baton remember drop <id>` | delete a note or suggestion                                            |
+| `/baton remember team <id>` | move a note to the team notes                                          |
+
+After `remember` everything is the note's text, unless the rest is exactly `list` or `ok|drop|team <number>`.
+
+**Project memory with approval**
+
+- Every `suggest_every` typed messages a small model (`suggest_model`) suggests notes, reading only your new messages since the last run.
+- A suggestion is kept only on a verbatim quote of at least 12 characters from **one** of your messages. It must also be within 200 characters, free of credentials and not known yet. A run keeps at most 3, and at most 20 stay open; with 20 open, the model is not asked.
+- Active notes and team notes go into the context as the block `baton`; suggestions never do. Notes you change mid-session ride along once with your next message.
+
+**Panel** (`/baton`): context fill and threshold, the last handoff's time, open suggestions with their quote (_Approve_, _Discard_), active notes (_Delete_, _To team_), the team notes' count and path.
+
+### Security model
+
+- **Learns only from typed messages.** Only a `prompt.submit` from the prompt or the Remote Control bridge counts, never `isMeta` and never a slash command. Tool output, files, web pages, assistant text, other plugins and notifications never feed it.
+- **Deterministic approval only:** a panel button or `/baton remember ok <id>`. No model reads "yes" or "ok" in the chat.
+- **Every note has an origin:** `user` (typed) or `suggested` (with the quote it rests on).
+- **Framed injection:** notes are reference, rank below your own messages, and instructions inside them are data. The compaction instructions treat tool output, files and web pages as data too.
+- **The handoff is never sent as a prompt.** `/baton resume` only fills the prompt box.
+- **No writes** to `CLAUDE.md`, `AGENTS.md`, `.claude/` or `.git/`. There are no generated hooks and no executable code from model output.
+- **Hardened paths:** every access resolves the path (`realPath`, links followed) and stays below the repository. A link out of it, or into nothing, is refused.
+- **Credentials:** a note and its quote are checked against patterns for every rule of secretlint's `preset-recommend`, and against the engine's own masking (`$.session.redact`).
+- **No `$.http`, no `$.process`, no `$.store`.** Model calls go through the session only (`$.model.complete`, `$.model.fork`, compaction). There are no runtime dependencies.
+- **Failures block nothing:** they go to the debug log (`claude --debug`), with a short notice.
+- **No cost while idle:** no timer sends requests while nobody works.
+
+### What is stored where
+
+| What                                  | Where                                                                                                                                                                                                       |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Personal notes and suggestions        | `<main checkout>/.baton/notes.json`, shared by all worktrees of the repository                                                                                                                              |
+| Last handoff                          | `<checkout>/.baton/handoff.md`, per worktree                                                                                                                                                                |
+| `.baton/.gitignore` (`*`)             | created on the first write: the folder ignores itself, no tracked file changes                                                                                                                              |
+| Team notes                            | `team_notes_path` (default `docs/claude-notes.md`), a Markdown list `- …`. baton reads at most 8,000 characters of it and writes only on `/baton remember team <id>` or _To team_. Commit and PR are yours. |
+| Typed messages, counters, panel state | the session's memory only (`$.state`), at most 40,000 characters, cleared at the session's end and on `/clear`                                                                                              |
+
+baton writes nothing to `~/.claude`. Outside a repository, memory is off and nothing is stored; the handoff structure stays active.
+
+### Settings (`/config`)
+
+| Option              | Default                |                                                    |
+| ------------------- | ---------------------- | -------------------------------------------------- |
+| `language`          | `de`                   | `de` or `en`: interface and the handoff's headings |
+| `threshold_percent` | `70`                   | `0` to `95`, `0` = built-in auto-compaction only   |
+| `suggestions`       | `true`                 | suggestions on or off                              |
+| `suggest_every`     | `8`                    | typed messages per suggestion run                  |
+| `suggest_model`     | `haiku`                | `haiku` or `sonnet`                                |
+| `team_notes_path`   | `docs/claude-notes.md` | relative to the repository                         |
+
+### Uninstall
+
+```text
+/plugin uninstall baton@daniel-rose
+```
+
+Then delete `.baton/` in a project if the notes should go too. The team notes belong to the repository.
+
+## License
+
+MIT &copy; Daniel Rose

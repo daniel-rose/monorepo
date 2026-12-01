@@ -47,17 +47,13 @@
     }
   },
   "peerDependencies": {
-    "@secretlint/core": "^13",
-    "@secretlint/secretlint-rule-preset-recommend": "^13",
+    "@secretlint/core": "^14",
     "next": "^15 || ^16",
     "react": "^19",
     "react-dom": "^19"
   },
   "peerDependenciesMeta": {
     "@secretlint/core": {
-      "optional": true
-    },
-    "@secretlint/secretlint-rule-preset-recommend": {
       "optional": true
     },
     "next": {
@@ -69,7 +65,6 @@
     "@daniel-rose/prettier-config": "^2.0.0",
     "@daniel-rose/semantic-release-config": "^2.0.0",
     "@secretlint/core": "catalog:",
-    "@secretlint/secretlint-rule-preset-recommend": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

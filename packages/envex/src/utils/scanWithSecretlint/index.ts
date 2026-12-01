@@ -9,17 +9,20 @@ import {
 const missingPeerDependencyError = (cause: unknown): Error =>
   Object.assign(
     new Error(
-      `envex: scan engine 'secretlint' requires the optional peer dependencies ` +
-        `'@secretlint/core' and '${SECRETLINT_PRESET_ID}'. ` +
-        `Install them, or use the default built-in engine.`
+      `envex: scan engine 'secretlint' requires the optional peer dependency ` +
+        `'@secretlint/core' (^14). ` +
+        `Install it, or use the default built-in engine.`
     ),
     { cause }
   )
 
 /**
+ * The recommended preset is built into `@secretlint/core` since secretlint 14
+ * and lives in its `builtin` subpath.
+ *
  * The `webpackIgnore` / `turbopackIgnore` hints keep the specifiers out of the
- * consumer's module graph: both peers are optional, so a bundler that tries to
- * resolve them reports `Module not found: Can't resolve '@secretlint/core'` in
+ * consumer's module graph: the peer is optional, so a bundler that tries to
+ * resolve it reports `Module not found: Can't resolve '@secretlint/core'` in
  * every build that does not install them — a warning about code the consumer
  * deliberately opted out of. With the hints the call stays a plain runtime
  * `import()`, which is what the `catch` below has always been written for.
@@ -29,16 +32,19 @@ const missingPeerDependencyError = (cause: unknown): Error =>
  */
 const loadSecretlint = async () => {
   try {
-    const [core, preset] = await Promise.all([
+    const [core, builtin] = await Promise.all([
       import(
         /* webpackIgnore: true */ /* turbopackIgnore: true */ '@secretlint/core'
       ),
       import(
-        /* webpackIgnore: true */ /* turbopackIgnore: true */ '@secretlint/secretlint-rule-preset-recommend'
+        /* webpackIgnore: true */ /* turbopackIgnore: true */ '@secretlint/core/builtin'
       ),
     ])
 
-    return { lintSource: core.lintSource, creator: preset.creator }
+    return {
+      lintSource: core.lintSource,
+      presetRecommend: builtin.presetRecommend,
+    }
   } catch (error) {
     throw missingPeerDependencyError(error)
   }
@@ -59,11 +65,16 @@ const scanWithSecretlint = async (
     ([key, value]) => value && !allowlist.has(key)
   )
 
-  const { lintSource, creator } = await loadSecretlint()
+  const { lintSource, presetRecommend } = await loadSecretlint()
 
   const config = {
     rules: [
-      { id: SECRETLINT_PRESET_ID, rule: creator, rules: [], options: {} },
+      {
+        id: SECRETLINT_PRESET_ID,
+        rule: presetRecommend,
+        rules: [],
+        options: {},
+      },
     ],
   }
 

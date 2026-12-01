@@ -430,11 +430,11 @@ Two engines, selectable via `scan.engine`:
   (`user:pass@host`), and high-entropy opaque tokens. Legitimately public tokens (`pk_live_…`,
   Google `AIza…` keys, Sentry DSNs, `G-…`/`UA-` ids) are exempt from the entropy heuristic.
 - **`'secretlint'`** — delegates to [secretlint](https://github.com/secretlint/secretlint)'s
-  recommended preset for much broader provider coverage. Requires the optional peer dependencies
-  `@secretlint/core` and `@secretlint/secretlint-rule-preset-recommend`:
+  recommended preset for much broader provider coverage. Requires the optional peer dependency
+  `@secretlint/core` 14 or later, which has the preset built in:
 
   ```bash
-  pnpm add -D @secretlint/core @secretlint/secretlint-rule-preset-recommend
+  pnpm add -D @secretlint/core
   ```
 
   ```tsx

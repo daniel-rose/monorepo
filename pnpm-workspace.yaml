@@ -20,8 +20,7 @@ catalog:
   '@inquirer/input': ^5.2.1
   '@inquirer/select': ^5.3.1
   '@playwright/test': ^1.65.1
-  '@secretlint/core': ^13.1.0
-  '@secretlint/secretlint-rule-preset-recommend': ^13.1.0
+  '@secretlint/core': ^14.1.0
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
@@ -45,7 +44,7 @@ catalog:
   prettier: ^3.10.1
   react: ^19.3.1
   react-dom: ^19.3.1
-  rolldown-plugin-dts: ^0.28.8
+  rolldown-plugin-dts: ^0.30.2
   semantic-release: ^25.0.9
   tailwindcss: ^4.3.5
   # TypeScript 7 ships no JS API (7.1 brings a new one). As the 7.0 release

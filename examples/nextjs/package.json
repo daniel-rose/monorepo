@@ -25,7 +25,6 @@
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@secretlint/core": "catalog:",
-    "@secretlint/secretlint-rule-preset-recommend": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

@@ -9,10 +9,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its running checks; a release run
-# (event push, through workflow_call) is never cancelled.
+# A new push to a pull request cancels its running checks. A release run
+# (event push, through workflow_call) gets a group of its own: in a shared
+# group a third push would cancel the second one's pending checks.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

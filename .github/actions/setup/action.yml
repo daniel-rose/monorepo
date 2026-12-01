@@ -11,7 +11,7 @@ runs:
   steps:
     # pnpm first: setup-node's pnpm cache asks pnpm for its store path.
     - name: Install pnpm
-      uses: pnpm/action-setup@v6.1.0
+      uses: pnpm/action-setup@v6.1.1
 
     # No registry-url: it sets one shared NPM_CONFIG_USERCONFIG for all
     # packages. semantic-release-pnpm then writes the OIDC token of one

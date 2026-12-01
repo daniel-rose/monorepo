@@ -47,6 +47,7 @@
     "@inquirer/input": "catalog:",
     "@inquirer/select": "catalog:",
     "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "commander": "catalog:",
     "eslint": "catalog:",

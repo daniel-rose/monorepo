@@ -109,14 +109,81 @@ for (const [target, files] of [
     })
     await start($)
 
+    const outside = () =>
+      [...disk.files.entries()].filter(([path]) =>
+        path.startsWith('/tmp/elsewhere/')
+      )
+    const before = outside()
+
     expect(await baton($, 'remember Squash merges only.')).toBe(
       'baton: Fehler, Details im Debug-Log (claude --debug).'
     )
-    expect(
-      [...disk.files.keys()].filter(path => path.startsWith('/tmp/elsewhere/.'))
-    ).toEqual([])
+    expect(outside()).toEqual(before)
   })
 }
+
+test(
+  'refuses team notes in .baton/',
+  { options: { team_notes_path: '.baton/notes.json' } },
+  async ($, on) => {
+    const disk = setUp(on)
+    await withNote($)
+    const notes = disk.files.get(notesPath())
+
+    expect(await baton($, 'remember team 1')).toBe(
+      'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.'
+    )
+    expect(disk.files.get(notesPath())).toBe(notes)
+  }
+)
+
+test('refuses a team file that links into .baton/', async ($, on) => {
+  const disk = setUp(on, {
+    links: { [`${root}/docs/claude-notes.md`]: `${root}/.baton/notes.json` },
+  })
+  await withNote($)
+
+  expect(await baton($, 'remember team 1')).toBe(
+    'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.'
+  )
+  expect(await baton($, 'remember list')).toBe('Aktiv:\n#1 Squash merges only.')
+  expect(disk.files.has(`${root}/docs/claude-notes.md`)).toBe(false)
+})
+
+test('finishes a move whose team write went through before', async ($, on) => {
+  const disk = setUp(on, {
+    files: { [`${root}/docs/claude-notes.md`]: '- Squash merges only.\n' },
+  })
+  await withNote($)
+
+  expect(await baton($, 'remember team 1')).toBe(
+    'In docs/claude-notes.md ergänzt (Commit und PR macht ihr selbst):\n- Squash merges only.'
+  )
+  expect(disk.files.get(`${root}/docs/claude-notes.md`)).toBe(
+    '- Squash merges only.\n'
+  )
+  expect(await baton($, 'remember list')).toBe(
+    'Keine Notizen und keine Vorschläge.'
+  )
+})
+
+test('writes nothing to .baton/ where its ignore file cannot be placed', async ($, on) => {
+  const disk = setUp(on, {
+    links: { [`${root}/.baton/.gitignore`]: '/tmp/ignore' },
+    files: { '/tmp/ignore': '' },
+  })
+  await start($)
+
+  await $.session.compact({
+    trigger: 'manual',
+    messages: [
+      { role: 'user', text: 'Build baton.', toolUses: [], handle: 'h1' },
+    ],
+  })
+
+  expect(disk.files.has(`${root}/.baton/handoff.md`)).toBe(false)
+  expect(disk.logs.join('\n')).toContain('refused to write .baton/.gitignore')
+})
 
 test('keeps personal notes in the main checkout of a worktree', async ($, on) => {
   const disk = setUp(on, { mainRoot: '/work/main' })

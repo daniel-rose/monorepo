@@ -45,6 +45,20 @@ test('leaves a subagent’s compaction alone', async ($, on) => {
   expect(disk.files.has(HANDOFF)).toBe(false)
 })
 
+test('adds the structure when /compact only quotes its first line', async ($, on) => {
+  const disk = setUp(on)
+  await start($)
+
+  await $.session.compact({
+    trigger: 'manual',
+    instructions:
+      'Write the summary as a handoff for whoever continues this work.',
+    messages: [...MESSAGES],
+  })
+
+  expect(disk.compactions[0]?.instructions).toContain('"## Ziel":')
+})
+
 test('structures a precompute but keeps no handoff of it', async ($, on) => {
   const disk = setUp(on)
   await start($)

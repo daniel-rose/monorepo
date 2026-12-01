@@ -164,6 +164,61 @@ test('refuses a typed note with a credential', async ($, on) => {
   expect(disk.files.has(notesPath())).toBe(false)
 })
 
+test('keeps a note another session added meanwhile', async ($, on) => {
+  let reads = 0
+  const other = JSON.stringify({
+    version: 1,
+    nextId: 2,
+    notes: [
+      {
+        id: 1,
+        text: 'From the other worktree.',
+        origin: 'user',
+        status: 'active',
+        createdAt: '2026-12-01T09:00:00.000Z',
+      },
+    ],
+  })
+  const disk = setUp(on, {
+    files: {
+      [notesPath()]: JSON.stringify({ version: 1, nextId: 1, notes: [] }),
+    },
+    // The other session writes between baton's first read and its write.
+    onRead: (path, files) => {
+      if (path !== notesPath()) return
+      reads += 1
+      if (reads === 2) files.set(path, other)
+    },
+  })
+  await start($)
+  reads = 0
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Notiz #2 gespeichert.'
+  )
+  expect(
+    (
+      JSON.parse(disk.files.get(notesPath()) ?? '{}') as {
+        notes: { id: number; text: string }[]
+      }
+    ).notes.map(({ id, text }) => `${id} ${text}`)
+  ).toEqual(['1 From the other worktree.', '2 Squash merges only.'])
+})
+
+test('tells the model of no note that was not saved', async ($, on) => {
+  const disk = setUp(on, {
+    isWriteRefused: path => path === notesPath(),
+  })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'baton: Fehler, Details im Debug-Log (claude --debug).'
+  )
+  await type($, 'Weiter.')
+
+  expect(disk.contexts.at(-1)).toEqual([])
+})
+
 test('a dropped note is withdrawn from the context', async ($, on) => {
   const disk = setUp(on)
   await start($)

@@ -34,7 +34,9 @@ export type Session = {
   typed: string[]
   // Typed messages since the last compaction: the auto-compaction cooldown.
   typedSinceCompact: number
-  isSuggesting: boolean
+  // The running suggestion run's token, null while none runs: a run that
+  // settles after `/clear` finds another (or none) and changes nothing.
+  suggestRun: string | null
   // baton's own compaction runs: it does the work after it itself, as the
   // engine skips the calling plugin's own `session.compact` hook.
   isCompacting: boolean

@@ -90,6 +90,10 @@ const de = {
     `baton: ${count} neue Vorschläge – /baton zum Prüfen`,
   notesUnreadable: (path: string) =>
     `${path} ist nicht lesbar; baton ändert die Datei nicht.`,
+  notesBusy:
+    'Die Notizen wurden gerade in einer anderen Sitzung geändert. Bitte noch einmal.',
+  teamInBaton:
+    'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.',
   failed: 'baton: Fehler, Details im Debug-Log (claude --debug).',
   headings: {
     goal: 'Ziel',
@@ -182,6 +186,9 @@ const en: typeof de = {
     `baton: ${count} new suggestions – /baton to review`,
   notesUnreadable: (path: string) =>
     `${path} cannot be read; baton leaves the file alone.`,
+  notesBusy: 'Another session changed the notes just now. Please try again.',
+  teamInBaton:
+    'The team notes cannot live in .baton/, which holds the personal ones.',
   failed: 'baton: error, details in the debug log (claude --debug).',
   headings: {
     goal: 'Goal',

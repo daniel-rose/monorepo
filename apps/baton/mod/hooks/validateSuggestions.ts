@@ -25,19 +25,21 @@ const validateSuggestions = (input: {
   const keys = new Set(input.known.map(keyOf))
   const room = Math.max(0, LIMITS.openSuggestionsMax - input.openCount)
 
-  for (const { text, quote } of input.candidates) {
+  for (const candidate of input.candidates) {
+    // Checked as kept: a line break must not split a credential's pattern
+    // that the stored, collapsed quote then holds whole.
+    const text = normalizeText(candidate.text)
+    const quote = normalizeText(candidate.quote)
     const problem = noteProblem(text)
     if (problem === 'secret' || hasSecret(quote)) reject('secret')
     else if (problem !== undefined) reject('text')
-    else if (normalizeText(quote).length < LIMITS.quoteMinChars) {
-      reject('quote-short')
-    } else if (!isQuoteInOneMessage(quote, input.typed)) {
-      reject('quote-missing')
-    } else if (keys.has(keyOf(text))) reject('duplicate')
+    else if (quote.length < LIMITS.quoteMinChars) reject('quote-short')
+    else if (!isQuoteInOneMessage(quote, input.typed)) reject('quote-missing')
+    else if (keys.has(keyOf(text))) reject('duplicate')
     else if (accepted.length >= LIMITS.suggestionsPerRun) reject('run-limit')
     else if (accepted.length >= room) reject('open-limit')
     else {
-      accepted.push({ text: normalizeText(text), quote: normalizeText(quote) })
+      accepted.push({ text, quote })
       keys.add(keyOf(text))
     }
   }

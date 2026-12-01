@@ -42,6 +42,10 @@ type SetUp = {
   // What the suggestion model answers.
   answer?: string
   percent?: number
+  // Runs before each read: another session writing in between.
+  onRead?: (path: string, files: Map<string, string>) => void
+  // A write the file system refuses.
+  isWriteRefused?: (path: string) => boolean
 }
 
 const resolve = (disk: Disk, path: string): string => {
@@ -159,11 +163,16 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     }
   })
   on('fs.read', (_, e) => {
+    given.onRead?.(resolve(disk, e.path), disk.files)
     const text = disk.files.get(resolve(disk, e.path))
     return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
   })
   on('fs.write', (_, e) => {
-    disk.files.set(resolve(disk, e.path), e.text)
+    const path = resolve(disk, e.path)
+    if (given.isWriteRefused?.(path) === true) {
+      return { deny: `EACCES: ${e.path}` }
+    }
+    disk.files.set(path, e.text)
     return { value: undefined }
   })
   on('ui.toast', (_, e) => {

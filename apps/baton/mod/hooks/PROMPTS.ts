@@ -17,6 +17,11 @@ const PROMPTS = {
     open: 'questions still open, and for whom',
     next: 'exactly one concrete next step',
   },
+  // The line that closes the handoff: what follows it (the engine's own
+  // frame around a compaction summary) is not kept.
+  handoffEnd: '<!-- end of baton handoff -->',
+  handoffEndRule:
+    'After the last section, write the line "<!-- end of baton handoff -->" alone on its own line.',
   // `$.model.fork` answers fastest, and reads the conversation from the
   // prompt cache, when it is asked for haste rather than given an effort.
   forkIntro:

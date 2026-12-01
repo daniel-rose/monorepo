@@ -26,31 +26,43 @@ const structure = (language: Language): string => {
       (section, index) =>
         `${index + 1}. "## ${headings[section]}": ${PROMPTS.sectionHints[section]}`
     ),
+    PROMPTS.handoffEndRule,
     PROMPTS.dataRule,
   ].join('\n')
 }
 
 const isHeading = (line: string, heading: string): boolean =>
-  line.trim().startsWith(`## ${heading}`)
+  line.trim() === `## ${heading}`
 
 // baton's seven sections out of what the summarizer wrote, without the
 // engine's frame around a compaction summary (its notes to the model, such
 // as to go on without asking, which `/baton resume` must not hand on):
-// from the first heading to the first blank line after the last section's
-// content. Without both headings, the text as it is.
+// from the first heading to the end marker the summarizer is asked for.
+// Without the marker, the last section ends at its first blank line after
+// content; without both headings, the text stays as it is.
 const extract = (text: string, language: Language): string => {
   const { headings } = TEXT[language]
   const lines = text.split(/\r?\n/)
   const start = lines.findIndex(line => isHeading(line, headings.goal))
+  if (start < 0) return text.trim()
+  const marker = lines.findIndex(
+    (line, index) => index > start && line.trim() === PROMPTS.handoffEnd
+  )
+  if (marker >= 0) return lines.slice(start, marker).join('\n').trim()
   const last = lines.findIndex(
     (line, index) => index > start && isHeading(line, headings.next)
   )
-  if (start < 0 || last < 0) return text.trim()
+  if (last < 0) return text.trim()
   let end = last + 1
   while (end < lines.length && lines[end]?.trim() === '') end += 1
   while (end < lines.length && lines[end]?.trim() !== '') end += 1
   return lines.slice(start, end).join('\n').trim()
 }
+
+// Whether `instructions` carry baton's whole structure already, so a
+// compaction that passes through baton twice gets it once.
+const hasStructure = (instructions: string, language: Language): boolean =>
+  instructions.includes(structure(language))
 
 // What the summarizer is told: the person's own `/compact` text first, as
 // they typed it, baton's structure after it.
@@ -102,6 +114,7 @@ const handoff = {
   instructions,
   forkPrompt,
   extract,
+  hasStructure,
   document,
   parse,
   isFresh,

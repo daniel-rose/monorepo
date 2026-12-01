@@ -16,6 +16,9 @@ const LIMITS = {
   autoCompactCooldown: 2,
   suggestMaxTokens: 1_000,
   suggestTimeoutMs: 60_000,
+  // How often an edit of the personal notes runs again on what another
+  // session wrote in between, before it gives up.
+  notesWriteAttempts: 3,
 } as const
 
 export default LIMITS

@@ -17,9 +17,12 @@ const STATUSES: readonly string[] = [
   'active',
 ] satisfies NoteStatus[]
 
+const isId = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) > 0
+
 const isNote = (value: unknown): value is Note =>
   isRecord(value) &&
-  Number.isInteger(value['id']) &&
+  isId(value['id']) &&
   typeof value['text'] === 'string' &&
   typeof value['origin'] === 'string' &&
   ORIGINS.includes(value['origin']) &&
@@ -34,17 +37,25 @@ const empty = (): NotesFile => ({
   notes: [],
 })
 
+// Whether the ids can be trusted: each one once, all below `nextId`, so the
+// next note gets an id of its own.
+const hasConsistentIds = (nextId: number, notes: readonly Note[]): boolean =>
+  new Set(notes.map(note => note.id)).size === notes.length &&
+  notes.every(note => note.id < nextId)
+
 // The file as stored; undefined for one baton cannot read (another format,
-// a hand edit gone wrong), which the mod then leaves untouched.
+// a hand edit gone wrong, ids that clash), which the mod then leaves
+// untouched.
 const parse = (text: string): NotesFile | undefined => {
   try {
     const value: unknown = JSON.parse(text)
     if (
       !isRecord(value) ||
       value['version'] !== STORAGE.notesVersion ||
-      !Number.isInteger(value['nextId']) ||
+      !isId(value['nextId']) ||
       !Array.isArray(value['notes']) ||
-      !value['notes'].every(isNote)
+      !value['notes'].every(isNote) ||
+      !hasConsistentIds(value['nextId'], value['notes'])
     ) {
       return undefined
     }

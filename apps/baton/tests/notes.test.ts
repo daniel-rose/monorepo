@@ -72,6 +72,22 @@ describe('notesFile', () => {
     ).toBeUndefined()
   })
 
+  it.each([
+    ['an id at nextId', '{"version":1,"nextId":1,"notes":[NOTE1]}'],
+    ['a duplicate id', '{"version":1,"nextId":3,"notes":[NOTE1,NOTE1]}'],
+    ['an id of 0', '{"version":1,"nextId":3,"notes":[NOTE0]}'],
+    ['a fractional nextId', '{"version":1,"nextId":2.5,"notes":[NOTE1]}'],
+  ])('refuses ids that clash: %s', (_, text) => {
+    const note = (id: number) =>
+      `{"id":${id},"text":"x","origin":"user","status":"active","createdAt":"t"}`
+
+    expect(
+      notesFile.parse(
+        text.replaceAll('NOTE1', note(1)).replaceAll('NOTE0', note(0))
+      )
+    ).toBeUndefined()
+  })
+
   it('knows a note by its words', () => {
     expect(notesFile.isKnown(seeded(), '  use   PNPM. ')).toBe(true)
   })

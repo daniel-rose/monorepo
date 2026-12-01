@@ -187,6 +187,8 @@ describe('SECRETS', () => {
     `key ${'AK' + 'IA'}${fill(16, UPPER + DIGITS, 1)}`,
     `password = ${'hunter2' + 'xyz'}`,
     `api_key: "${fill(20, ALNUM, 40)}"`,
+    `{"password":"${'hunter2' + 'xyz'}"}`,
+    `'api_key': '${fill(20, ALNUM, 46)}'`,
     `${'ey' + 'J'}${fill(20, ALNUM, 41)}.${'ey' + 'J'}${fill(30, ALNUM, 42)}.${fill(30, ALNUM, 43)}`,
   ])('finds a key id, an assignment or a JWT: %s', text => {
     expect(hasSecret(text)).toBe(true)

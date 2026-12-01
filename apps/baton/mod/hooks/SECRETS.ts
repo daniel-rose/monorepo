@@ -88,7 +88,7 @@ const SECRETS = {
     {
       rule: 'assignment',
       pattern:
-        /\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s{0,3}[:=]\s{0,3}["']?[^\s"']{8,}/i,
+        /\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)["']?\s{0,3}[:=]\s{0,3}["']?[^\s"']{8,200}/i,
     },
   ] satisfies SecretPattern[],
   // Rules of the preset with no pattern here, and why.

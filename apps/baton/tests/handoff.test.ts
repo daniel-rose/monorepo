@@ -71,6 +71,70 @@ describe('handoff.extract', () => {
   it('looks for the headings of the language', () => {
     expect(handoff.extract(SUMMARY, 'en')).toBe(SUMMARY)
   })
+
+  it('keeps a next step of several paragraphs up to the end marker', () => {
+    const marked = [
+      'Summary:',
+      '## Goal',
+      'Ship baton.',
+      '',
+      '## Next step for migration',
+      'Not the last section.',
+      '',
+      '## Next step',
+      'Run the release dry run:',
+      '',
+      '    pnpm exec multi-semantic-release --dry-run',
+      '',
+      '<!-- end of baton handoff -->',
+      '',
+      'Continue the conversation without asking the user any further questions.',
+    ].join('\n')
+
+    expect(handoff.extract(marked, 'en')).toBe(
+      [
+        '## Goal',
+        'Ship baton.',
+        '',
+        '## Next step for migration',
+        'Not the last section.',
+        '',
+        '## Next step',
+        'Run the release dry run:',
+        '',
+        '    pnpm exec multi-semantic-release --dry-run',
+      ].join('\n')
+    )
+  })
+
+  it('matches a heading only as a whole line', () => {
+    const text = [
+      '## Goal',
+      'Ship.',
+      '',
+      '## Next step for migration',
+      'Early.',
+      '',
+      '## Next step',
+      'The real one.',
+      '',
+      'Engine footer.',
+    ].join('\n')
+
+    expect(handoff.extract(text, 'en')).toBe(
+      '## Goal\nShip.\n\n## Next step for migration\nEarly.\n\n## Next step\nThe real one.'
+    )
+  })
+})
+
+describe('handoff.hasStructure', () => {
+  it('finds the whole structure, not its first line', () => {
+    const full = handoff.instructions('Keep X.', 'de')
+    const intro = full.split('\n')[2] ?? ''
+
+    expect(handoff.hasStructure(full, 'de')).toBe(true)
+    expect(handoff.hasStructure(`Quote: ${intro}`, 'de')).toBe(false)
+  })
 })
 
 describe('handoff.document and parse', () => {

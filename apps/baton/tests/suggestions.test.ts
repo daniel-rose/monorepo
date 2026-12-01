@@ -147,6 +147,24 @@ describe('validateSuggestions', () => {
     ).toEqual({ secret: 1 })
   })
 
+  it('refuses a key header split by a line break in the quote', () => {
+    const header = `-----BEGIN ${'PRIVATE'} KEY-----`
+
+    expect(
+      validateSuggestions({
+        candidates: [
+          candidate(
+            'Keep the key in the vault.',
+            header.replace(' KEY', '\nKEY')
+          ),
+        ],
+        typed: [`Here: ${header} of the service`],
+        known: [],
+        openCount: 0,
+      }).rejected
+    ).toEqual({ secret: 1 })
+  })
+
   it('accepts at most 3 per run', () => {
     const typed = ['one quote that is long', 'two quote that is long']
     const candidates = [

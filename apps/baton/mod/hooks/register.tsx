@@ -9,6 +9,7 @@ import isTypedSubmission from './isTypedSubmission'
 import LIMITS from './LIMITS'
 import listNotes from './listNotes'
 import newMessagesText from './newMessagesText'
+import normalizeText from './normalizeText'
 import noteProblem from './noteProblem'
 import notesFile from './notesFile'
 import OPTIONS from './OPTIONS'
@@ -58,7 +59,7 @@ type Place = { root: string; main: string }
 const SESSION_INITIAL: Session = {
   typed: [],
   typedSinceCompact: 0,
-  isSuggesting: false,
+  suggestRun: null,
   isCompacting: false,
   deltas: [],
 }
@@ -81,7 +82,7 @@ const VIEW_INITIAL: View = {
 const session = atom(
   { plugin: 'baton', key: 'session' } as const,
   SESSION_INITIAL,
-  { shape: 'session-1' }
+  { shape: 'session-2' }
 )
 const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
   shape: 'view-1',
@@ -175,7 +176,8 @@ const writeBelow = async (
 }
 
 // Writes into .baton/, after `.baton/.gitignore` with `*` on its first use:
-// the folder ignores itself, and no tracked file changes.
+// the folder ignores itself, and no tracked file changes. Where the ignore
+// file cannot be placed, nothing is written: the file could be committed.
 const writeBaton = async (
   $: $,
   ctx: Ctx,
@@ -185,7 +187,10 @@ const writeBaton = async (
 ): Promise<string> => {
   const ignore = [STORAGE.dirName, STORAGE.ignoreFileName]
   const ignorePath = await place($, base, ignore)
-  if (ignorePath !== undefined && !(await $.fs.exists(ignorePath))) {
+  if (ignorePath === undefined) {
+    throw new Error(`refused to write ${ignore.join('/')}`)
+  }
+  if (!(await $.fs.exists(ignorePath))) {
     await writeBelow($, base, ignore, STORAGE.ignoreText)
     $.ui.toast(ctx.text.ignoreCreated(ignore.join('/')))
   }
@@ -269,21 +274,36 @@ const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
   }))
 }
 
-// Runs `change` on the personal notes and saves what it answers; a string
-// it answers is the reason nothing changed.
+// An edit of the personal notes: the file it leaves, the changes the model
+// has to hear of, and what the person reads. A string is the reason
+// nothing changed.
+type NotesEdit = { file: NotesFile; deltas: Delta[]; message: string }
+
+// Runs `edit` on the personal notes as they stand and saves what it answers,
+// then queues its changes for the model: never a change that was not saved.
+// The file is read again right before the write; when another session (in
+// another worktree) wrote it in between, `edit` runs again on that, so
+// neither edit is lost. `$.fs` has no lock, so a write in the last moment
+// before baton's own can still win.
 const changeNotes = async (
   $: $,
   ctx: Ctx,
-  change: (file: NotesFile, at: Place) => Promise<NotesFile | string>
-): Promise<string | undefined> => {
+  edit: (file: NotesFile) => NotesEdit | string
+): Promise<string> => {
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
-  const file = await loadNotes($, ctx, at)
-  if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
-  const changed = await change(file, at)
-  if (typeof changed === 'string') return changed
-  await saveNotes($, ctx, at, changed)
-  return undefined
+  for (let attempt = 0; attempt < LIMITS.notesWriteAttempts; attempt += 1) {
+    const raw = await readBelow($, at.main, NOTES)
+    const file = raw === undefined ? notesFile.empty() : notesFile.parse(raw)
+    if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
+    const edited = edit(file)
+    if (typeof edited === 'string') return edited
+    if ((await readBelow($, at.main, NOTES)) !== raw) continue
+    await saveNotes($, ctx, at, edited.file)
+    for (const delta of edited.deltas) await queueDelta($, delta)
+    return edited.message
+  }
+  return ctx.text.notesBusy
 }
 
 const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
@@ -291,65 +311,93 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   if (problem !== undefined) return ctx.text.textProblems[problem]
   if (await isMasked($, words)) return ctx.text.textProblems.secret
   const createdAt = new Date(await $.clock.now()).toISOString()
-  let id = 0
-  const refused = await changeNotes($, ctx, async file => {
-    const added = notesFile.add(file, {
+  return changeNotes($, ctx, file => {
+    const { file: added, note } = notesFile.add(file, {
       text: words,
       origin: 'user',
       createdAt,
     })
-    id = added.note.id
-    await queueDelta($, { kind: 'added', id, text: added.note.text })
-    return added.file
+    return {
+      file: added,
+      deltas: [{ kind: 'added', id: note.id, text: note.text }],
+      message: ctx.text.noteAdded(note.id),
+    }
   })
-  return refused ?? ctx.text.noteAdded(id)
 }
 
-const approve = async ($: $, ctx: Ctx, id: number): Promise<string> => {
-  const refused = await changeNotes($, ctx, async file => {
+const approve = async ($: $, ctx: Ctx, id: number): Promise<string> =>
+  changeNotes($, ctx, file => {
     const change = notesFile.approve(file, id)
     if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    await queueDelta($, { kind: 'added', id, text: change.note.text })
-    return change.file
+    return {
+      file: change.file,
+      deltas: [{ kind: 'added', id, text: change.note.text }],
+      message: ctx.text.noteApproved(id),
+    }
   })
-  return refused ?? ctx.text.noteApproved(id)
-}
 
-const drop = async ($: $, ctx: Ctx, id: number): Promise<string> => {
-  const refused = await changeNotes($, ctx, async file => {
+const drop = async ($: $, ctx: Ctx, id: number): Promise<string> =>
+  changeNotes($, ctx, file => {
     const change = notesFile.drop(file, id)
     if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    if (change.note.status === 'active') {
-      await queueDelta($, { kind: 'withdrawn', id, text: change.note.text })
+    return {
+      file: change.file,
+      deltas:
+        change.note.status === 'active'
+          ? [{ kind: 'withdrawn', id, text: change.note.text }]
+          : [],
+      message: ctx.text.noteDropped(id),
     }
-    return change.file
   })
-  return refused ?? ctx.text.noteDropped(id)
+
+// Where the team notes file lands, or why it cannot be written: outside
+// the repository, or in .baton/, where the personal notes live.
+const placeTeam = async (
+  $: $,
+  ctx: Ctx,
+  at: Place
+): Promise<{ path: string; segments: string[] } | string> => {
+  const segments = paths.relative(ctx.options.teamNotesPath)
+  if (!Array.isArray(segments)) return ctx.text.pathProblems[segments.problem]
+  const path = await place($, at.root, segments)
+  const below = path === undefined ? undefined : paths.below(path, at.root)
+  if (path === undefined || below === undefined) {
+    return ctx.text.pathProblems.outside
+  }
+  const isInBaton = below.some(
+    segment => segment.toLowerCase() === STORAGE.dirName
+  )
+  return isInBaton ? ctx.text.teamInBaton : { path, segments }
 }
 
-// Moves an active note into the team notes file. The team's file is written
-// first, so a failed write leaves the note where it was.
+// Moves an active note into the team notes file, which is written first: a
+// failed write leaves the note where it was. A note the team file holds
+// already is not added again, so a move whose second half failed finishes
+// on the next try.
 const toTeam = async ($: $, ctx: Ctx, id: number): Promise<string> => {
-  const segments = paths.relative(ctx.options.teamNotesPath)
-  if (!Array.isArray(segments)) {
-    return ctx.text.pathProblems[segments.problem]
-  }
-  let line = ''
-  const refused = await changeNotes($, ctx, async (file, at) => {
-    if ((await place($, at.root, segments)) === undefined) {
-      return ctx.text.pathProblems.outside
-    }
-    const change = notesFile.take(file, id)
+  const at = await locate($)
+  if (at === undefined) return ctx.text.memoryOff
+  const team = await placeTeam($, ctx, at)
+  if (typeof team === 'string') return team
+  const file = await loadNotes($, ctx, at)
+  if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
+  const taken = notesFile.take(file, id)
+  if ('error' in taken) return ctx.text.noteErrors[taken.error](id)
+  const before = await readBelow($, at.root, team.segments)
+  const appended = teamNotes.append(before, taken.note.text)
+  const isThere =
+    before !== undefined &&
+    teamNotes.parse(before).includes(normalizeText(taken.note.text))
+  if (!isThere) await writeBelow($, at.root, team.segments, appended.content)
+  return changeNotes($, ctx, latest => {
+    const change = notesFile.take(latest, id)
     if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    const appended = teamNotes.append(
-      await readBelow($, at.root, segments),
-      change.note.text
-    )
-    await writeBelow($, at.root, segments, appended.content)
-    line = appended.line
-    return change.file
+    return {
+      file: change.file,
+      deltas: [],
+      message: ctx.text.noteMoved(ctx.options.teamNotesPath, appended.line),
+    }
   })
-  return refused ?? ctx.text.noteMoved(ctx.options.teamNotesPath, line)
 }
 
 const listAll = async ($: $, ctx: Ctx): Promise<string> => {
@@ -488,17 +536,23 @@ const unmasked = async (
   return { clean, masked: candidates.length - clean.length }
 }
 
-// Adds the accepted suggestions to the notes as read now: the person may
-// have changed them while the model ran.
+// Adds the accepted suggestions to the notes as read now (the person, or
+// another session, may have changed them while the model ran), each only
+// while it is new and fewer than LIMITS.openSuggestionsMax are open; the
+// toast counts what was saved.
 const keepSuggestions = async (
   $: $,
   ctx: Ctx,
   accepted: readonly Candidate[]
 ): Promise<void> => {
   const createdAt = new Date(await $.clock.now()).toISOString()
-  await changeNotes($, ctx, async file => {
+  let saved = 0
+  const answer = await changeNotes($, ctx, file => {
     let latest = file
+    let count = 0
     for (const { text: words, quote } of accepted) {
+      const open = notesFile.withStatus(latest, 'suggested').length
+      if (open >= LIMITS.openSuggestionsMax) break
       if (notesFile.isKnown(latest, words)) continue
       latest = notesFile.add(latest, {
         text: words,
@@ -506,19 +560,28 @@ const keepSuggestions = async (
         origin: 'suggested',
         createdAt,
       }).file
+      count += 1
     }
-    return latest
+    saved = count
+    return { file: latest, deltas: [], message: '' }
   })
-  $.ui.toast(ctx.text.suggestionsAdded(accepted.length))
+  if (answer !== '') {
+    $.ui.log(`baton: suggestions not saved (${answer})`, { to: 'debug' })
+  } else if (saved > 0) {
+    $.ui.toast(ctx.text.suggestionsAdded(saved))
+  }
 }
 
 // Runs on a timer after a turn: the typed messages since the last run go
 // to a small model, and what it suggests is kept only once checked. With
-// the suggestions full it asks nothing, and the messages wait.
+// the suggestions full it asks nothing, and the messages wait. The run
+// takes its messages out of the buffer as it starts, so what is typed
+// meanwhile waits for the next run, and it carries a token: a run that
+// settles after `/clear` changes nothing of the new conversation.
 const suggest = async ($: $, ctx: Ctx): Promise<void> => {
   const at = await locate($)
   const state = await read($, session)
-  if (at === undefined || state.isSuggesting) return
+  if (at === undefined || state.suggestRun !== null) return
   const file = await loadNotes($, ctx, at)
   if (file === undefined) return
   const openCount = notesFile.withStatus(file, 'suggested').length
@@ -526,9 +589,13 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
     await update($, view, current => ({ ...current, isSuggestionsFull: true }))
     return
   }
-  const typed = state.typed
+  const token = `${await $.clock.now()}-${Math.random()}`
+  let typed: string[] = []
+  await update($, session, value => {
+    typed = value.typed
+    return { ...value, typed: [], suggestRun: token }
+  })
   const known = file.notes.map(note => note.text)
-  await update($, session, value => ({ ...value, isSuggesting: true }))
   try {
     const reply = await $.model.complete({
       model: ctx.options.suggestModel,
@@ -556,11 +623,9 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
     if (accepted.length > 0) await keepSuggestions($, ctx, accepted)
   } finally {
     // The messages this run read are done with, whatever came of it.
-    await update($, session, value => ({
-      ...value,
-      isSuggesting: false,
-      typed: value.typed.slice(typed.length),
-    }))
+    await update($, session, value =>
+      value.suggestRun === token ? { ...value, suggestRun: null } : value
+    )
     await refresh($, ctx)
   }
 }
@@ -624,7 +689,7 @@ const afterTurn = async ($: $, ctx: Ctx): Promise<void> => {
     $.clock.after(0, () => void compactNow($, ctx))
   } else if (
     options.suggestions &&
-    !state.isSuggesting &&
+    state.suggestRun === null &&
     state.typed.length >= options.suggestEvery
   ) {
     $.clock.after(
@@ -729,9 +794,11 @@ const register: Register = (on, rawOptions) => {
   // after the person's own /compact text. A subagent's is left alone.
   on('session.compact', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
-    const instructions = e.instructions?.includes(PROMPTS.compactIntro)
-      ? e.instructions
-      : handoff.instructions(e.instructions, options.language)
+    const instructions =
+      e.instructions !== undefined &&
+      handoff.hasStructure(e.instructions, options.language)
+        ? e.instructions
+        : handoff.instructions(e.instructions, options.language)
     const result = await next({ ...e, instructions })
     if (e.trigger === 'precompute' || result.messages === undefined) {
       return result

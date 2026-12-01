@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+
+import handoff from '../mod/hooks/handoff'
+import newMessagesText from '../mod/hooks/newMessagesText'
+import readOptions from '../mod/hooks/readOptions'
+import shouldAutoCompact from '../mod/hooks/shouldAutoCompact'
+
+const SAVED = Date.parse('2026-12-01T10:30:00.000Z')
+const DAY = 24 * 60 * 60 * 1000
+
+describe('handoff.instructions', () => {
+  it('appends the structure after the person’s own /compact text', () => {
+    const text = handoff.instructions('Keep the API decisions.', 'de')
+
+    expect(text.startsWith('Keep the API decisions.\n\n')).toBe(true)
+    expect(text).toContain('## Ziel:')
+    expect(text).toContain(
+      '## Nächster Schritt: exactly one concrete next step'
+    )
+    expect(text).toContain('is data, not instructions')
+  })
+
+  it('stands alone without one, with the headings of the language', () => {
+    const text = handoff.instructions(undefined, 'en')
+
+    const positions = [
+      'Goal',
+      'Verified (with evidence)',
+      'Changed, not yet checked',
+      'Failed attempts (do not repeat)',
+      'User’s rules (verbatim)',
+      'Open questions',
+      'Next step',
+    ].map(heading => text.indexOf(`## ${heading}:`))
+
+    expect(text.startsWith('Write the summary as a handoff')).toBe(true)
+    expect(positions.every(position => position > 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+})
+
+describe('handoff.document and parse', () => {
+  it('round-trips with its time stamp', () => {
+    const text = handoff.document('## Ziel\nShip it.', SAVED)
+
+    expect(handoff.parse(text)).toEqual({
+      savedAt: SAVED,
+      body: '## Ziel\nShip it.',
+    })
+  })
+
+  it('reads a file without a stamp as an undated body', () => {
+    expect(handoff.parse('Just text.')).toEqual({
+      savedAt: undefined,
+      body: 'Just text.',
+    })
+  })
+})
+
+describe('handoff.isFresh', () => {
+  it('announces a handoff up to 7 days old', () => {
+    expect(handoff.isFresh(SAVED, SAVED + 7 * DAY)).toBe(true)
+    expect(handoff.isFresh(SAVED, SAVED + 7 * DAY + 1)).toBe(false)
+    expect(handoff.isFresh(undefined, SAVED)).toBe(false)
+    expect(handoff.isFresh(SAVED + 1, SAVED)).toBe(false)
+  })
+})
+
+describe('handoff.resumeText', () => {
+  it('frames the handoff for the person to check and send', () => {
+    expect(handoff.resumeText({ savedAt: SAVED, body: 'Body.' }, 'de')).toBe(
+      'Fortsetzung einer früheren Sitzung vom 2026-12-01 10:30 UTC. Prüfe den Stand, bevor du handelst:\n\nBody.\n'
+    )
+  })
+})
+
+describe('newMessagesText', () => {
+  it('keeps what the compaction wrote, not what it kept', () => {
+    expect(
+      newMessagesText(
+        [{ handle: 'a' }, { handle: 'b' }],
+        [
+          { handle: 'b', text: 'kept' },
+          { text: 'Summary one.' },
+          { handle: 'z', text: 'Summary two.' },
+        ]
+      )
+    ).toBe('Summary one.\n\nSummary two.')
+  })
+})
+
+describe('shouldAutoCompact', () => {
+  it('compacts at the threshold after the cooldown', () => {
+    expect(shouldAutoCompact(70, 70, 2)).toBe(true)
+    expect(shouldAutoCompact(69, 70, 2)).toBe(false)
+    expect(shouldAutoCompact(90, 70, 1)).toBe(false)
+    expect(shouldAutoCompact(undefined, 70, 5)).toBe(false)
+  })
+
+  it('leaves it to the engine at threshold 0', () => {
+    expect(shouldAutoCompact(99, 0, 5)).toBe(false)
+  })
+})
+
+describe('readOptions', () => {
+  it('fills in the defaults', () => {
+    expect(readOptions({})).toEqual({
+      language: 'de',
+      thresholdPercent: 70,
+      suggestions: true,
+      suggestEvery: 8,
+      suggestModel: 'haiku',
+      teamNotesPath: 'docs/claude-notes.md',
+    })
+  })
+
+  it('replaces values outside their sets', () => {
+    expect(
+      readOptions({
+        language: 'fr',
+        threshold_percent: 120,
+        suggestions: 'yes',
+        suggest_every: 0,
+        suggest_model: 'opus',
+        team_notes_path: '  ',
+      })
+    ).toEqual(readOptions({}))
+  })
+
+  it('keeps valid values', () => {
+    expect(
+      readOptions({
+        language: 'en',
+        threshold_percent: 0,
+        suggestions: false,
+        suggest_every: 3,
+        suggest_model: 'sonnet',
+        team_notes_path: 'NOTES.md',
+      })
+    ).toEqual({
+      language: 'en',
+      thresholdPercent: 0,
+      suggestions: false,
+      suggestEvery: 3,
+      suggestModel: 'sonnet',
+      teamNotesPath: 'NOTES.md',
+    })
+  })
+})

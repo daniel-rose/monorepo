@@ -5,46 +5,31 @@ on:
       - main
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   release:
     name: Release
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "lts/*"
-          # No registry-url: it sets one shared NPM_CONFIG_USERCONFIG for all
-          # packages. semantic-release-pnpm then writes the OIDC token of one
-          # package into it and reuses that token for a new package that has
-          # to fall back to NPM_TOKEN. Without it, the plugin keeps each
-          # package's OIDC token in that package's own .npmrc.
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6.1.0
-
-      - name: Install dependencies
-        run: pnpm install
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Build
-        run: pnpm --filter "./packages/*" --filter "./configs/*" --filter "./examples/*" --filter "./apps/*" build
-
-      - name: Run linter
-        run: pnpm --filter "./packages/*" --filter "./configs/*" --filter "./examples/*" --filter "./apps/*" lint
-
-      - name: Run unit tests
-        run: pnpm --filter "./packages/*" --filter "./configs/*" --filter "./examples/*" --filter "./apps/*" test:unit:ci
-
-      - name: Run e2e tests
-        run: pnpm --filter "./packages/*" --filter "./examples/*" test:e2e:ci
+        run: pnpm build
 
       # Token fallback for a package without trusted publishing yet. pnpm
       # publish ignores the .npmrc in a package directory, so the token goes

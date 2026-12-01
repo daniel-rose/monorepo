@@ -2,7 +2,7 @@ import type { Shell } from '../../../../src/constants'
 import isShell from '../../../../src/hook/isShell'
 import TEST_ENV from '../../constants/TEST_ENV'
 
-// The shells listed in CCPROFILE_TEST_SHELLS; a typo fails loudly instead of
+// The shells listed in TEST_SHELLS; a typo fails loudly instead of
 // silently skipping a suite.
 const requestedShells = (): Shell[] => {
   const names = (process.env[TEST_ENV.shells] ?? '')

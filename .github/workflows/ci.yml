@@ -1,0 +1,99 @@
+name: CI
+# Every check of the repository, for pull requests and, through
+# workflow_call, for release.yml before it publishes. No path filters: a
+# skipped workflow leaves a required check pending forever.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its running checks. A release run
+# (event push, through workflow_call) gets a group of its own: in a shared
+# group a third push would cancel the second one's pending checks.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # Dependabot's dependency graph cannot read pnpm 12 lockfiles yet
+      # (dependabot/dependabot-core#15904), so GitHub raises no security alerts.
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run linter
+        run: pnpm lint
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Run e2e tests
+        run: pnpm test:e2e
+
+  # Tests that need the real OS and its shells. An app takes part by
+  # defining the scripts test:shell, test:smoke or bench; TEST_SHELLS names
+  # the shells of the runner.
+  cross-platform:
+    name: Cross-platform (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            shells: zsh,bash,fish
+          # macOS: bash is /bin/bash 3.2.
+          - os: macos-latest
+            shells: zsh,bash
+          # Windows: bash is Git Bash.
+          - os: windows-latest
+            shells: pwsh,powershell,bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install zsh and fish
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh fish
+
+      # The minimum the apps promise (engines: >=24); `lts/*` floats past it.
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          node-version: "24"
+
+      - name: Build the apps and what they depend on
+        run: pnpm --filter "./apps/*..." build
+
+      - name: Run shell tests
+        run: pnpm test:shell
+        env:
+          TEST_SHELLS: ${{ matrix.shells }}
+
+      - name: Run smoke tests
+        run: pnpm test:smoke
+        env:
+          TEST_SHELLS: ${{ matrix.shells }}
+
+      - name: Run benchmarks
+        run: pnpm bench
+        continue-on-error: true

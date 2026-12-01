@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/npm/l/@daniel-rose/envex.svg)](https://github.com/daniel-rose/envex/blob/main/LICENSE)
 
-Monorepo for envex and shared configurations.
+Monorepo for envex, ccprofile and shared configurations.
 
 ## Packages
 
@@ -17,7 +17,7 @@ Monorepo for envex and shared configurations.
 ## Monorepo Structure
 
 ```text
-envex/
+monorepo/
 ├─ packages/envex/           # main library
 ├─ apps/ccprofile/           # ccprofile CLI
 ├─ configs/eslint/           # ESLint config
@@ -35,9 +35,19 @@ pnpm install
 # build all packages
 pnpm build
 
-# run tests
+# lint all packages
+pnpm lint
+
+# run the unit tests
 pnpm test
+
+# run the e2e tests
+pnpm test:e2e
 ```
+
+The shell and smoke tests (`pnpm test:shell`, `pnpm test:smoke`) take the shells to test from `TEST_SHELLS`, e.g. `TEST_SHELLS=zsh,bash pnpm test:shell`.
+
+CI runs all checks in one workflow, [`ci.yml`](./.github/workflows/ci.yml): build, lint and tests on Linux, and the shell and smoke tests on Linux, macOS and Windows. The release workflow runs it before it publishes.
 
 ## Releasing
 

@@ -1,7 +1,7 @@
 // Smoke test of the built CLI on the real OS (CI runs it on Linux, macOS and
 // Windows): `init --example`, `setup <shell> --yes` per shell, the startup
 // file really loads the hook, `doctor`, then `setup <shell> --remove --yes`.
-// Shells: $CCPROFILE_TEST_SHELLS (default: pwsh,powershell,bash on Windows,
+// Shells: $TEST_SHELLS (default: pwsh,powershell,bash on Windows,
 // zsh,bash elsewhere). Everything runs in a temp HOME with a fake `claude` on
 // PATH. A PowerShell profile outside that HOME (Windows may take the Documents
 // folder from the registry, not from USERPROFILE) is only touched on a CI
@@ -37,8 +37,7 @@ const HOOK_EXTENSION = {
 }
 const COMMAND_TIMEOUT_MS = 120_000
 const SHELLS = (
-  process.env.CCPROFILE_TEST_SHELLS ??
-  (IS_WINDOWS ? 'pwsh,powershell,bash' : 'zsh,bash')
+  process.env.TEST_SHELLS ?? (IS_WINDOWS ? 'pwsh,powershell,bash' : 'zsh,bash')
 )
   .split(',')
   .map(shell => shell.trim())

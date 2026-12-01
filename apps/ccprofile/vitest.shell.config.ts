@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// Shell hook tests: CCPROFILE_TEST_SHELLS=zsh,bash,… selects the shells. The
+// Shell hook tests: TEST_SHELLS=zsh,bash,… selects the shells. The
 // global setup needs a built dist/ and installs the packed package with npm.
 export default defineConfig({
   test: {

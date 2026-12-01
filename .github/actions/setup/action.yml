@@ -1,0 +1,29 @@
+name: Setup
+description: Node.js, pnpm and the workspace's dependencies, with the pnpm store cached.
+
+inputs:
+  node-version:
+    description: The Node.js version to set up.
+    default: "lts/*"
+
+runs:
+  using: composite
+  steps:
+    # pnpm first: setup-node's pnpm cache asks pnpm for its store path.
+    - name: Install pnpm
+      uses: pnpm/action-setup@v6.1.0
+
+    # No registry-url: it sets one shared NPM_CONFIG_USERCONFIG for all
+    # packages. semantic-release-pnpm then writes the OIDC token of one
+    # package into it and reuses that token for a new package that has to
+    # fall back to NPM_TOKEN. Without it, the plugin keeps each package's
+    # OIDC token in that package's own .npmrc.
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install

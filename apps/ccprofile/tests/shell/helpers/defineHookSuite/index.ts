@@ -33,7 +33,7 @@ const fakeVariantsFor = (shell: Shell): FakeVariant[] =>
     : [FAKE_VARIANT.posix]
 
 // Registers the shared hook cases for one shell; skipped unless the shell is
-// listed in CCPROFILE_TEST_SHELLS.
+// listed in TEST_SHELLS.
 const defineHookSuite = (shell: Shell): void => {
   const isPowerShell = POWERSHELLS.includes(shell)
 

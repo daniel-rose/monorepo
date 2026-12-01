@@ -12,8 +12,11 @@ updates:
       - "dependencies"
       - "auto-update"
 
+  # The workflows and the local composite actions they use.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "weekly"
     commit-message:

@@ -1,3 +1,11 @@
+## @daniel-rose/eslint-config [5.3.1](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/eslint-config@5.3.0...@daniel-rose/eslint-config@5.3.1) (2026-12-01)
+
+
+### Dependencies
+
+* **eslint-config-prettier:** ^10.1.8 → ^10.1.9
+* **typescript-eslint:** ^8.72.0 → ^8.74.0
+
 # @daniel-rose/eslint-config [5.3.0](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/eslint-config@5.2.0...@daniel-rose/eslint-config@5.3.0) (2026-10-24)
 
 

@@ -1,0 +1,27 @@
+// Type-checks what CI can: the pure modules of the mod (every `.ts` under
+// mod/hooks; they import nothing of `claude-code`), the vitest tests and the
+// configs. The hooks module (register.tsx), the contract (mod/types) and the
+// engine tests (mod/tests) need the declarations Claude Code writes beside a
+// loaded mod: `claude plugin validate` / `claude plugin test` check them.
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["mod/hooks/**/*.ts", "tests", "vitest.config.ts"]
+}

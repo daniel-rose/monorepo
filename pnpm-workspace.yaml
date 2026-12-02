@@ -3,6 +3,8 @@ packages:
   - 'packages/*'
   - 'configs/*'
   - 'apps/*'
+  # private CI tools, never released
+  - 'ci/*'
 # External dependencies resolve through two catalogs:
 # - catalog (default): tooling — devDependencies and the example app.
 # - catalogs.prod: runtime `dependencies` of the published packages. A range change
@@ -13,6 +15,10 @@ packages:
 # rewrites on release (--deps.bump=override).
 catalog:
   '@anolilab/multi-semantic-release': ^4.6.3
+  # Exact: ci/mod-check compares what this validator reads from each mod with
+  # the mod's capabilities.json, and another version may read more. Dependabot
+  # proposes each update as its own PR.
+  '@anthropic-ai/claude-code': 2.1.331
   '@commitlint/cli': ^21.3.0
   '@commitlint/config-conventional': ^21.3.0
   '@inquirer/checkbox': ^5.3.1
@@ -103,6 +109,9 @@ overrides:
   '@daniel-rose/prettier-config': 'workspace:^'
   '@daniel-rose/semantic-release-config': 'workspace:^'
 allowBuilds:
+  # postinstall links the platform's native binary from its optionalDependencies
+  # over the bin/claude.exe placeholder; it downloads nothing.
+  '@anthropic-ai/claude-code': true
   '@swc/core': true
   esbuild: true
   sharp: true

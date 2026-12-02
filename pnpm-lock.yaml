@@ -167,6 +167,9 @@ catalogs:
     '@anolilab/multi-semantic-release':
       specifier: ^4.6.3
       version: 4.6.3
+    '@anthropic-ai/claude-code':
+      specifier: 2.1.331
+      version: 2.1.331
     '@commitlint/cli':
       specifier: ^21.3.0
       version: 21.3.0
@@ -409,6 +412,39 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  ci/mod-check:
+    devDependencies:
+      '@anthropic-ai/claude-code':
+        specifier: 'catalog:'
+        version: 2.1.331
+      '@daniel-rose/eslint-config':
+        specifier: workspace:^
+        version: link:../../configs/eslint
+      '@daniel-rose/prettier-config':
+        specifier: workspace:^
+        version: link:../../configs/prettier
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
+      eslint:
+        specifier: 'catalog:'
+        version: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
+      prettier:
+        specifier: 'catalog:'
+        version: 3.10.1
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   configs/eslint:
     dependencies:
@@ -720,6 +756,55 @@ packages:
 
   '@antfu/install-pkg@2.1.0':
     resolution: {integrity: sha512-sdg9NxU3zR4Mnawfbc/x6GB5Wf17WYud5qOuEuxXjaKpYpMkISSJEjItGebXJ2bQ4DIcly4NYH23mtkGJjvKUw==}
+
+  '@anthropic-ai/claude-code-darwin-arm64@2.1.331':
+    resolution: {integrity: sha512-SVQmG05M7G/Lrbr3qUXDQXaV6+jEHudR9rSdsGjM0/zBjbZJh/mC812DwT3rHCA8rGlPC+HLfTwbvqmNQWNJZw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@anthropic-ai/claude-code-darwin-x64@2.1.331':
+    resolution: {integrity: sha512-9UUbpdtrFXfQWXACwblqvPfKz5ZdtOtbiiwbRY3h1pzrqGcimLbUJUZty/SsHOXaTqSJQzFTuO6iSqZITyFKXQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@anthropic-ai/claude-code-linux-arm64-musl@2.1.331':
+    resolution: {integrity: sha512-Af2TZDXhIqwDT1KpPmXXJvyH7BHk1WaBrKp8H7lbzfMMtUWflEuQCKTrsHrqHK4AVipcMiySNkqfSaIsDGsQMQ==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@anthropic-ai/claude-code-linux-arm64@2.1.331':
+    resolution: {integrity: sha512-zy+OOB7i1J7rCjNoPB2ZBD7EAtT0Eus1wH+toklZGL2XpwHyw+POGUGOpEBBE6xe5EkAYWXzFSTQ3uD8UtWlRg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@anthropic-ai/claude-code-linux-x64-musl@2.1.331':
+    resolution: {integrity: sha512-LZLU4vTmzNeExLi6+om9FminQf/PeAOe6l3YLp2cUoTA+I5/tAUMeoV9xSkDzlerocGry4LifMpT7QPrc+UOHA==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@anthropic-ai/claude-code-linux-x64@2.1.331':
+    resolution: {integrity: sha512-IpvZ9c/NopO/sr8ThWLVAUDXVAFT3auLWrhbR6wq1dgkuJfZYdTtoXf6GajE5KL9R58iTt/86OPXrJAsM4+l8g==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@anthropic-ai/claude-code-win32-arm64@2.1.331':
+    resolution: {integrity: sha512-rhk1ZSjovZftD9dQr02X/FiMNh/xHzMSYZMQ1d4xfwCC0Isa4OlUaLjaU83AAFvmaALpg7usjEYYho3PFy0zLg==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@anthropic-ai/claude-code-win32-x64@2.1.331':
+    resolution: {integrity: sha512-bCT94qVLXKzQTofnw8UuAYU95C7rt6oS38Nr1cZfNc/eX+iZhG1oEvAwgmc9nsPf2QhP2Z93uT6bu3cY5Cw7Bw==}
+    cpu: [x64]
+    os: [win32]
+
+  '@anthropic-ai/claude-code@2.1.331':
+    resolution: {integrity: sha512-E6IE7pon8YAtlzIBB0yhhQgopGvsYuSjnCaoP9ATw64T/f3I4ZfwVcj5jWV9yD7XkrSQZCwO7PgS+qMcP817gA==}
+    engines: {node: '>=22.0.0'}
+    hasBin: true
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -4926,6 +5011,41 @@ snapshots:
     dependencies:
       package-manager-detector: 1.10.0
       tinyexec: 1.4.0
+
+  '@anthropic-ai/claude-code-darwin-arm64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-darwin-x64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-linux-arm64-musl@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-linux-arm64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-linux-x64-musl@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-linux-x64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-win32-arm64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code-win32-x64@2.1.331':
+    optional: true
+
+  '@anthropic-ai/claude-code@2.1.331':
+    optionalDependencies:
+      '@anthropic-ai/claude-code-darwin-arm64': 2.1.331
+      '@anthropic-ai/claude-code-darwin-x64': 2.1.331
+      '@anthropic-ai/claude-code-linux-arm64': 2.1.331
+      '@anthropic-ai/claude-code-linux-arm64-musl': 2.1.331
+      '@anthropic-ai/claude-code-linux-x64': 2.1.331
+      '@anthropic-ai/claude-code-linux-x64-musl': 2.1.331
+      '@anthropic-ai/claude-code-win32-arm64': 2.1.331
+      '@anthropic-ai/claude-code-win32-x64': 2.1.331
 
   '@babel/code-frame@7.29.7':
     dependencies:

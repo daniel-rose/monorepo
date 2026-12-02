@@ -1,0 +1,19 @@
+{
+  "hooks": ["command.run", "session.end", "session.measure", "session.start"],
+  "calls": [
+    "clock.now",
+    "command.register",
+    "env.get",
+    "fs.write",
+    "process.run",
+    "ui.toast"
+  ],
+  "envReads": [
+    "CCPROFILE_HANDOFF",
+    "CLAUDECODE",
+    "CLAUDE_CONFIG_DIR",
+    "HOME",
+    "USERPROFILE"
+  ],
+  "hosts": { "named": [], "unread": ["hooks/register.ts (process)"] }
+}

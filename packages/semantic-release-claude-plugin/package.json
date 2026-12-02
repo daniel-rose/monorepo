@@ -1,0 +1,67 @@
+{
+  "name": "@daniel-rose/semantic-release-claude-plugin",
+  "version": "0.0.0",
+  "description": "semantic-release plugin that writes the release version into a Claude Code plugin's plugin.json.",
+  "license": "MIT",
+  "author": "Daniel Rose",
+  "keywords": [
+    "semantic-release",
+    "semantic-release-plugin",
+    "claude-code",
+    "claude-code-plugin",
+    "plugin.json",
+    "marketplace"
+  ],
+  "type": "module",
+  "engines": {
+    "node": "^22.14.0 || >=24.10.0"
+  },
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test:unit": "vitest",
+    "test:unit:ci": "vitest run --coverage --outputFile=coverage/junit.xml --reporter=junit"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "peerDependencies": {
+    "semantic-release": ">=24"
+  },
+  "devDependencies": {
+    "@daniel-rose/eslint-config": "^5.3.0",
+    "@daniel-rose/prettier-config": "^2.0.0",
+    "@daniel-rose/semantic-release-config": "^2.0.0",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "rolldown-plugin-dts": "catalog:",
+    "semantic-release": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daniel-rose/monorepo.git",
+    "directory": "packages/semantic-release-claude-plugin"
+  },
+  "bugs": {
+    "url": "https://github.com/daniel-rose/monorepo/issues"
+  },
+  "homepage": "https://github.com/daniel-rose/monorepo/blob/main/packages/semantic-release-claude-plugin/README.md"
+}

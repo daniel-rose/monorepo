@@ -13,12 +13,14 @@ Monorepo for envex, ccprofile and shared configurations.
 | [@daniel-rose/eslint-config](./configs/eslint) | Shared ESLint configuration |
 | [@daniel-rose/prettier-config](./configs/prettier) | Shared Prettier configuration |
 | [@daniel-rose/semantic-release-config](./configs/semantic-release) | Shared semantic-release configuration |
+| [@daniel-rose/semantic-release-claude-plugin](./packages/semantic-release-claude-plugin) | semantic-release plugin that writes the release version into a Claude Code plugin's plugin.json |
 
 ## Monorepo Structure
 
 ```text
 monorepo/
 ├─ packages/envex/           # main library
+├─ packages/semantic-release-claude-plugin/ # semantic-release plugin for Claude Code plugins
 ├─ apps/ccprofile/           # ccprofile CLI
 ├─ configs/eslint/           # ESLint config
 ├─ configs/prettier/         # Prettier config

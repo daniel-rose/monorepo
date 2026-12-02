@@ -1,3 +1,10 @@
+## @daniel-rose/semantic-release-claude-plugin [1.0.1](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/semantic-release-claude-plugin@1.0.0...@daniel-rose/semantic-release-claude-plugin@1.0.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **semantic-release-claude-plugin:** let semantic-release load the plugin ([#212](https://github.com/daniel-rose/monorepo/issues/212)) ([1cfa6a1](https://github.com/daniel-rose/monorepo/commit/1cfa6a15979100fb52af5cf881d07c13a77e487d))
+
 # @daniel-rose/semantic-release-claude-plugin 1.0.0 (2026-12-02)
 
 

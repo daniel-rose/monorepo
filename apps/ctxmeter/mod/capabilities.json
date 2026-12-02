@@ -1,0 +1,12 @@
+{
+  "hooks": [
+    "session.compact",
+    "session.end",
+    "session.measure",
+    "session.start",
+    "ui.render"
+  ],
+  "calls": ["session.usage", "state.get", "state.set", "ui.resolve"],
+  "envReads": [],
+  "hosts": { "named": [], "unread": [] }
+}

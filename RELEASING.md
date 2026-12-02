@@ -18,6 +18,7 @@ Each release of the app then writes its version into `mod/.claude-plugin/plugin.
 
 - The version lives only in `plugin.json`. The marketplace entry has no `version`: Claude Code prefers `plugin.json` without a warning, and the release fails if the entry sets one.
 - A new plugin starts with the app's current version in `plugin.json`, so the first release moves it on from there.
+- An app that is only a plugin, like `apps/ctxmeter`, is a private package. The release runs multi-semantic-release with `--no-ignore-private`, so it gets versions, tags, a changelog and GitHub releases like the others; `@anolilab/semantic-release-pnpm` skips the npm publish of a private package. Private packages without a release config stay out by path (`--ignore-packages`).
 
 ## Publishing a new package
 

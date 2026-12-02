@@ -23,9 +23,12 @@ const reading = atom({ plugin: 'ctxmeter', key: 'reading' } as const, null, {
 })
 
 // The token count at which auto-compaction runs, null when it is off or
-// cannot be read. Only the breakdown carries it; `summary` estimates
-// locally and sends nothing, and nothing of the breakdown is kept or shown.
-const compactThreshold = async ($: EngineInterface): Promise<number | null> => {
+// the usage names none, undefined when the read failed. Only the breakdown
+// carries it; `summary` estimates locally and sends nothing, and nothing of
+// the breakdown is kept or shown.
+const compactThreshold = async (
+  $: EngineInterface
+): Promise<number | null | undefined> => {
   try {
     const { context } = await $.session.usage({ breakdown: 'summary' })
     const breakdown = context.breakdown
@@ -33,24 +36,26 @@ const compactThreshold = async ($: EngineInterface): Promise<number | null> => {
       ? (breakdown.autoCompactThreshold ?? null)
       : null
   } catch {
-    return null
+    return undefined
   }
 }
 
-// Keeps a measurement of the live window. The threshold is read again only
-// when the window changed (another model) or was never read.
+// Keeps a measurement of the live window. The threshold is read again when
+// the window changed (another model) or no read of it has succeeded yet.
 const record = async (
   $: EngineInterface,
   context: SessionContextUsage
 ): Promise<void> => {
   const previous = await read($, reading)
   const compactAt =
-    previous !== null && previous.window === context.window
+    previous !== null &&
+    previous.window === context.window &&
+    previous.compactAt !== undefined
       ? previous.compactAt
       : await compactThreshold($)
   const next: Reading = {
     window: context.window,
-    compactAt,
+    ...(compactAt === undefined ? {} : { compactAt }),
     ...(context.tokens === undefined ? {} : { tokens: context.tokens }),
     ...(context.percent === undefined ? {} : { percent: context.percent }),
   }
@@ -65,7 +70,12 @@ const forgetFill = async ($: EngineInterface): Promise<void> => {
     await update($, reading, current =>
       current === null
         ? null
-        : { window: current.window, compactAt: current.compactAt }
+        : {
+            window: current.window,
+            ...(current.compactAt === undefined
+              ? {}
+              : { compactAt: current.compactAt }),
+          }
     )
   } catch {
     // Nothing to do.

@@ -81,6 +81,12 @@ describe('meterParts', () => {
     expect(line(meterParts(null, WIDE))).toBe('▱▱▱▱▱▱▱▱▱▱ –')
   })
 
+  test('narrows the empty bar too', async () => {
+    const empty = '▱▱▱▱▱▱▱▱▱▱ –'
+    expect(line(meterParts(null, empty.length))).toBe(empty)
+    expect(line(meterParts(null, empty.length - 1))).toBe('▱▱▱▱▱ –')
+  })
+
   test('drops the distance, then the tokens, then narrows the bar', async () => {
     const full = line(meterParts(reading(42), WIDE))
     const withoutCompactIn = '▰▰▰▰▱▱▱▱▱▱ 42% · 84k/200k'

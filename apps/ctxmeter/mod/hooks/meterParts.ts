@@ -20,6 +20,16 @@ const widthOf = (parts: MeterParts): number =>
   `${parts.bar} ${parts.percent}${parts.tokens}${parts.compactIn}${parts.hint}`
     .length
 
+// The meter while nothing is measured: an empty bar of `cells` cells.
+const unmeasured = (cells: number): MeterParts => ({
+  level: undefined,
+  bar: barOf(undefined, cells),
+  percent: METER.noReading,
+  tokens: '',
+  compactIn: '',
+  hint: '',
+})
+
 // The parts for a reading, fitted into `columns`: past the edge the
 // distance to compaction goes first, then the tokens, then the bar
 // narrows. Bar and percentage always stay.
@@ -27,14 +37,8 @@ const meterParts = (reading: Reading | null, columns: number): MeterParts => {
   const percent = reading?.percent
   const tokens = reading?.tokens
   if (reading === null || percent === undefined || tokens === undefined) {
-    return {
-      level: undefined,
-      bar: barOf(undefined, METER.cells),
-      percent: METER.noReading,
-      tokens: '',
-      compactIn: '',
-      hint: '',
-    }
+    const empty = unmeasured(METER.cells)
+    return widthOf(empty) <= columns ? empty : unmeasured(METER.narrowCells)
   }
 
   const level = levelOf(percent)
@@ -44,7 +48,7 @@ const meterParts = (reading: Reading | null, columns: number): MeterParts => {
     percent: `${percent}%`,
     tokens: `${METER.separator}${formatTokens(tokens)}/${formatTokens(reading.window)}`,
     compactIn:
-      reading.compactAt === null
+      typeof reading.compactAt !== 'number'
         ? ''
         : `${METER.separator}${METER.compactIn}${formatTokens(reading.compactAt - tokens)}`,
     hint: level === LEVEL.critical ? METER.compactHint : '',

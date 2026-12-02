@@ -43,11 +43,19 @@ type Usage = { breakdowns: (string | undefined)[] }
 
 // The engine beneath the mod: a usage answer with an auto-compact threshold
 // in its breakdown, each `$.session.usage` call's breakdown recorded, and
-// the events echoed.
-const setUp = (on: On, context: SessionContextUsage = CONTEXT): Usage => {
+// the events echoed. The first `failedBreakdowns` breakdown reads throw.
+const setUp = (
+  on: On,
+  context: SessionContextUsage = CONTEXT,
+  failedBreakdowns = 0
+): Usage => {
   const usage: Usage = { breakdowns: [] }
   on('session.usage', (_, e) => {
     usage.breakdowns.push(e?.breakdown)
+    const breakdownReads = usage.breakdowns.filter(Boolean).length
+    if (e?.breakdown !== undefined && breakdownReads <= failedBreakdowns) {
+      throw new Error('usage unavailable')
+    }
     return {
       value: {
         startedAt: 0,
@@ -104,6 +112,20 @@ test('reads the threshold locally, and only when the window changes', async ($, 
   expect(usage.breakdowns).toEqual(['summary'])
 
   await measure($, { window: 1_000_000, tokens: 90_000, percent: 9 })
+  expect(usage.breakdowns).toEqual(['summary', 'summary'])
+})
+
+test('reads the threshold again after a failed read', async ($, on) => {
+  const usage = setUp(on, CONTEXT, 1)
+
+  await measure($)
+  expect(await meterText($)).not.toContain('compact in')
+
+  await measure($)
+  expect(usage.breakdowns).toEqual(['summary', 'summary'])
+  expect(await meterText($)).toContain('compact in 83k')
+
+  await measure($)
   expect(usage.breakdowns).toEqual(['summary', 'summary'])
 })
 

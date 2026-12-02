@@ -8,9 +8,13 @@ permissions:
   contents: read
 
 jobs:
+  # The pull request already ran the cross-platform job. Here it would only
+  # make the release depend on macOS runner capacity and flaky shell tests.
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    with:
+      cross-platform: false
 
   release:
     name: Release

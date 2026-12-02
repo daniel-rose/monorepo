@@ -5,6 +5,11 @@ name: CI
 on:
   pull_request:
   workflow_call:
+    inputs:
+      cross-platform:
+        description: Run the cross-platform job as well.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -48,9 +53,11 @@ jobs:
 
   # Tests that need the real OS and its shells. An app takes part by
   # defining the scripts test:shell, test:smoke or bench; TEST_SHELLS names
-  # the shells of the runner.
+  # the shells of the runner. A pull_request run has no inputs, so it always
+  # runs the job.
   cross-platform:
     name: Cross-platform (${{ matrix.os }})
+    if: github.event_name == 'pull_request' || inputs.cross-platform
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:

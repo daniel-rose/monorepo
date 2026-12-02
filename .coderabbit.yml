@@ -79,7 +79,7 @@ reviews:
         GitHub Actions workflows and the local composite actions they use.
         - Keep pnpm at version 12 (pinned via `packageManager`, installed by `pnpm/action-setup` >= 6.1.0)
         - Use Node.js LTS; the cross-platform job runs the minimum the apps promise (24)
-        - Every check lives in ci.yml, without path filters; release.yml calls it through workflow_call
+        - Every check lives in ci.yml, without path filters; release.yml calls it through workflow_call with `cross-platform: false`, so a release depends only on the `checks` job
         - The `checks` job and release.yml build every workspace (`pnpm build`); a job that tests a subset (cross-platform) builds only that subset and its dependencies
         - semantic-release runs only on `main` (release.yml)
 

@@ -49,7 +49,7 @@ pnpm test:e2e
 
 The shell and smoke tests (`pnpm test:shell`, `pnpm test:smoke`) take the shells to test from `TEST_SHELLS`, e.g. `TEST_SHELLS=zsh,bash pnpm test:shell`.
 
-CI runs all checks in one workflow, [`ci.yml`](./.github/workflows/ci.yml): build, lint and tests on Linux, and the shell and smoke tests on Linux, macOS and Windows. The release workflow runs it before it publishes.
+CI runs all checks in one workflow, [`ci.yml`](./.github/workflows/ci.yml): build, lint and tests on Linux, and the shell and smoke tests on Linux, macOS and Windows. The release workflow runs it without the cross-platform job before it publishes: the pull request has already run that job.
 
 ## Releasing
 

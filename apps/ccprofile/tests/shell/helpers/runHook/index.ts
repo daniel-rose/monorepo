@@ -191,6 +191,11 @@ const runHook = (
         exitCode: code ?? -1,
       })
     })
+    // A shell that exits without reading stdin (e.g. ccprofile not on PATH)
+    // closes the pipe before the write: EPIPE (Linux, macOS) or EOF
+    // (Windows). Unhandled, it fails the whole test run; the test asserts on
+    // the shell's output and exit code instead.
+    child.stdin.on('error', () => {})
     child.stdin.end(options.stdin ?? '')
   })
 }

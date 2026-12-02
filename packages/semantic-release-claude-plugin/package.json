@@ -1,6 +1,6 @@
 {
   "name": "@daniel-rose/semantic-release-claude-plugin",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "semantic-release plugin that writes the release version into a Claude Code plugin's plugin.json.",
   "license": "MIT",
   "author": "Daniel Rose",
@@ -41,7 +41,7 @@
     "semantic-release": ">=24"
   },
   "devDependencies": {
-    "@daniel-rose/eslint-config": "^5.3.0",
+    "@daniel-rose/eslint-config": "^5.3.1",
     "@daniel-rose/prettier-config": "^2.0.0",
     "@daniel-rose/semantic-release-config": "^2.0.0",
     "@types/node": "catalog:",

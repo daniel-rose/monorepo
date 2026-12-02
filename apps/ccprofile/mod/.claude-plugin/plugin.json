@@ -1,8 +1,10 @@
 {
   "name": "ccprofile",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Records the rate limits of the account a session runs on, so ccprofile can start the next session with an account that is not full, and moves a running session to another account with /ccprofile-switch.",
-  "author": { "name": "Daniel Rose" },
+  "author": {
+    "name": "Daniel Rose"
+  },
   "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/ccprofile",
   "license": "MIT"
 }

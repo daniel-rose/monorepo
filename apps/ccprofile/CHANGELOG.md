@@ -1,3 +1,15 @@
+# @daniel-rose/ccprofile [3.2.0](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/ccprofile@3.1.0...@daniel-rose/ccprofile@3.2.0) (2026-12-02)
+
+
+### Features
+
+* **semantic-release-config:** add the claude-mod variant, version the ccprofile plugin ([#213](https://github.com/daniel-rose/monorepo/issues/213)) ([e432834](https://github.com/daniel-rose/monorepo/commit/e4328345fcdcbe99248a1d1040e50bd728942b86))
+
+
+### Dependencies
+
+* **@daniel-rose/semantic-release-config:** upgraded to 2.1.0
+
 # @daniel-rose/ccprofile [3.1.0](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/ccprofile@3.0.0...@daniel-rose/ccprofile@3.1.0) (2026-11-10)
 
 

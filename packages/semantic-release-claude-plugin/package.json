@@ -1,6 +1,6 @@
 {
   "name": "@daniel-rose/semantic-release-claude-plugin",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "description": "semantic-release plugin that writes the release version into a Claude Code plugin's plugin.json.",
   "license": "MIT",
   "author": "Daniel Rose",

@@ -2,6 +2,8 @@
 
 Every push to `main` runs [multi-semantic-release](https://www.npmjs.com/package/@anolilab/multi-semantic-release) in `.github/workflows/release.yml`. It releases each package that has relevant Conventional Commits since its last tag and derives the version from them. Existing packages publish to npm through trusted publishing (OIDC) with provenance; no token is needed.
 
+semantic-release pushes the release commit, then the tag, then publishes. If a release stops after the release commit, without the tag, a rerun of the run does nothing: it checks out the old commit, and `main` has moved on. Revert the release commit in a `chore(release)` PR. Merging it starts the release again. Write the revert's commit message and the squash message yourself: the default one quotes the release commit's `[skip ci]`, and the merge would start no release.
+
 ## Publishing a new package
 
 npm trusted publishing (OIDC) cannot create a package, so the first release of a new package goes out with a temporary granular token. The release job sets `PNPM_CONFIG_PROVENANCE` (pnpm 12 ignores `NPM_CONFIG_*`); provenance only needs the job's `id-token: write`, not trusted publishing. Existing packages keep publishing through OIDC in the same run: the setup-node step has no `registry-url`, so the publish plugin keeps each package's OIDC token in that package's own `.npmrc` and cannot reuse it for the new package. The token itself goes into the user `.npmrc` (step "Configure npm token fallback"), because `pnpm publish` ignores a `.npmrc` in a package directory. That step does nothing while the `NPM_TOKEN` secret is unset.

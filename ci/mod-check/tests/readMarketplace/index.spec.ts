@@ -39,6 +39,16 @@ describe('readMarketplace', () => {
     expect(() => readMarketplace(root.path)).toThrow('has no "plugins" array')
   })
 
+  it('fails on a mod name that reads as a flag', () => {
+    root.write(MARKETPLACE, {
+      plugins: [{ name: '--update', source: './mod' }],
+    })
+
+    expect(() => readMarketplace(root.path)).toThrow(
+      'a mod name must not start with "-"'
+    )
+  })
+
   it('fails on a plugin without a name', () => {
     root.write(MARKETPLACE, { plugins: [{ source: './mod' }] })
 

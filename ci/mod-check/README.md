@@ -28,4 +28,4 @@ Lives in the mod's folder and ships with it, so whoever installs the mod can rea
 | `hosts.named`  | the hosts it names                                              |
 | `hosts.unread` | code that may reach hosts it does not name, and why (`process`) |
 
-A pull request that lets a mod do more has to change this file, so the change shows in the review.
+A pull request that adds a hook, a call, an env read or a host has to change this file, so the change shows in the review. The file tracks only what the validator reports: a mod that passes other arguments to a call it already makes, e.g. another command to `process.run`, changes nothing here. Such changes need the code review.

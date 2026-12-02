@@ -23,6 +23,13 @@ const readMarketplace = (root: string): Mod[] => {
     }
     const { name, source } = plugin
     if (typeof source !== 'string' || !source.startsWith('./')) return []
+    // CI passes the name as an argument: "--update" would turn the check
+    // into a silent rewrite.
+    if (name.startsWith('-')) {
+      throw new Error(
+        `${file} lists a mod named "${name}": a mod name must not start with "-".`
+      )
+    }
 
     return [{ name, dir: resolve(root, source) }]
   })

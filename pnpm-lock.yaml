@@ -358,6 +358,9 @@ importers:
       '@daniel-rose/prettier-config':
         specifier: workspace:^
         version: link:../../configs/prettier
+      '@daniel-rose/semantic-release-claude-plugin':
+        specifier: ^1.0.1
+        version: link:../../packages/semantic-release-claude-plugin
       '@daniel-rose/semantic-release-config':
         specifier: workspace:^
         version: link:../../configs/semantic-release

@@ -9,7 +9,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "mkdir -p ./dist && cp .releaserc.json ./dist/index.json"
+    "build": "mkdir -p ./dist && cp .releaserc.json ./dist/index.json && cp claude-mod.json ./dist/claude-mod.json"
   },
   "files": [
     "dist"
@@ -18,6 +18,12 @@
     "access": "public"
   },
   "main": "dist/index.json",
+  "exports": {
+    ".": "./dist/index.json",
+    "./claude-mod": "./dist/claude-mod.json",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "dependencies": {
     "@anolilab/semantic-release-pnpm": "catalog:prod",
     "@semantic-release/changelog": "catalog:prod",

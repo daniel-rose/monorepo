@@ -15,6 +15,21 @@ Monorepo for envex, ccprofile and shared configurations.
 | [@daniel-rose/semantic-release-config](./configs/semantic-release) | Shared semantic-release configuration |
 | [@daniel-rose/semantic-release-claude-plugin](./packages/semantic-release-claude-plugin) | semantic-release plugin that writes the release version into a Claude Code plugin's plugin.json |
 
+## Claude Code plugins
+
+The repository is also a Claude Code plugin marketplace, [`.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json), named `daniel-rose`:
+
+| Plugin | Description |
+|--------|-------------|
+| [ccprofile](./apps/ccprofile#choosing-the-account-by-rate-limits) | Records the rate limits of the account a session runs on, for ccprofile's account choice, and adds `/ccprofile-switch`. With ccprofile, install it per profile as its README describes |
+
+```bash
+claude plugin marketplace add daniel-rose/monorepo
+claude plugin install ccprofile@daniel-rose
+```
+
+Each plugin lives in the `mod/` folder of its app and is released with it: its version in `mod/.claude-plugin/plugin.json` is the app's version. Claude Code updates an installed plugin only when that version changes. Third-party marketplaces do not update on their own: enable auto-update in `/plugin` → **Marketplaces**, or run `claude plugin update <plugin>@daniel-rose`.
+
 ## Monorepo Structure
 
 ```text

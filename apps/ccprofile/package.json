@@ -41,6 +41,7 @@
   "devDependencies": {
     "@daniel-rose/eslint-config": "^5.3.0",
     "@daniel-rose/prettier-config": "^2.0.0",
+    "@daniel-rose/semantic-release-claude-plugin": "^1.0.1",
     "@daniel-rose/semantic-release-config": "^2.0.0",
     "@inquirer/checkbox": "catalog:",
     "@inquirer/confirm": "catalog:",

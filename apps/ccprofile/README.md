@@ -131,7 +131,7 @@ CCPROFILE=private CCPROFILE_ACCOUNT=private claude plugin marketplace add daniel
 CCPROFILE=private CCPROFILE_ACCOUNT=private claude plugin install ccprofile@daniel-rose
 ```
 
-Third-party marketplaces do not update on their own: enable auto-update in `/plugin` → **Marketplaces**, or run `claude plugin update ccprofile@daniel-rose` now and then. The plugin has no version number, so every change to it counts as an update.
+Third-party marketplaces do not update on their own: enable auto-update in `/plugin` → **Marketplaces**, or run `claude plugin update ccprofile@daniel-rose` now and then. The plugin has the version of the ccprofile release it belongs to, and an installed plugin updates when a release changes that version.
 
 How `resolve` chooses (only for `claude`, only for profiles with `accounts`):
 

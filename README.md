@@ -30,6 +30,8 @@ claude plugin install ccprofile@daniel-rose
 
 Each plugin lives in the `mod/` folder of its app and is released with it: its version in `mod/.claude-plugin/plugin.json` is the app's version. Claude Code updates an installed plugin only when that version changes. Third-party marketplaces do not update on their own: enable auto-update in `/plugin` → **Marketplaces**, or run `claude plugin update <plugin>@daniel-rose`.
 
+Each plugin commits a `capabilities.json` next to its manifest: the events it hooks, the calls it makes, the environment variables it reads and the hosts it can reach, as `claude plugin validate` reads them from its code. CI fails when the plugin does more or less than that file says ([ci/mod-check](./ci/mod-check)).
+
 ## Monorepo Structure
 
 ```text
@@ -40,6 +42,7 @@ monorepo/
 ├─ configs/eslint/           # ESLint config
 ├─ configs/prettier/         # Prettier config
 ├─ configs/semantic-release/ # semantic-release config
+├─ ci/mod-check/             # CI check of the Claude Code plugins (private)
 └─ examples/nextjs/          # example Next.js integration
 ```
 
@@ -60,11 +63,14 @@ pnpm test
 
 # run the e2e tests
 pnpm test:e2e
+
+# check the Claude Code plugins: strict validation, capabilities.json, mod tests
+pnpm mods:check
 ```
 
 The shell and smoke tests (`pnpm test:shell`, `pnpm test:smoke`) take the shells to test from `TEST_SHELLS`, e.g. `TEST_SHELLS=zsh,bash pnpm test:shell`.
 
-CI runs all checks in one workflow, [`ci.yml`](./.github/workflows/ci.yml): build, lint and tests on Linux, and the shell and smoke tests on Linux, macOS and Windows. The release workflow runs it without the cross-platform job before it publishes: the pull request has already run that job.
+CI runs all checks in one workflow, [`ci.yml`](./.github/workflows/ci.yml): build, lint and tests on Linux, one job per Claude Code plugin, and the shell and smoke tests on Linux, macOS and Windows. The release workflow runs it without the cross-platform job before it publishes: the pull request has already run that job.
 
 ## Releasing
 

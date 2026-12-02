@@ -51,6 +51,50 @@ jobs:
       - name: Run e2e tests
         run: pnpm test:e2e
 
+  # The local mods of .claude-plugin/marketplace.json, the matrix of `mods`.
+  mods-list:
+    name: List the mods
+    runs-on: ubuntu-latest
+    outputs:
+      mods: ${{ steps.list.outputs.mods }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: List the mods
+        id: list
+        run: |
+          mods=$(jq -c '[.plugins[] | select(.source | type == "string" and startswith("./")) | .name]' .claude-plugin/marketplace.json)
+          echo "mods=$mods" >> "$GITHUB_OUTPUT"
+
+  # Per mod (ci/mod-check): `claude plugin validate --strict`, what the mod
+  # does against its capabilities.json, and `claude plugin test`.
+  mods:
+    name: Mod (${{ matrix.mod }})
+    needs: mods-list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(needs.mods-list.outputs.mods) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      # The name comes from the marketplace file of the pull request: through
+      # env, never spliced into the script.
+      - name: Check the mod
+        env:
+          MOD: ${{ matrix.mod }}
+        run: pnpm mods:check "$MOD"
+
   # Tests that need the real OS and its shells. An app takes part by
   # defining the scripts test:shell, test:smoke or bench; TEST_SHELLS names
   # the shells of the runner. A pull_request run has no inputs, so it always

@@ -21,6 +21,7 @@
     "test:e2e": "pnpm -r --if-present run test:e2e:ci",
     "test:shell": "pnpm -r --if-present run test:shell",
     "test:smoke": "pnpm -r --if-present run test:smoke",
-    "bench": "pnpm -r --if-present run bench"
+    "bench": "pnpm -r --if-present run bench",
+    "mods:check": "pnpm --filter @daniel-rose/mod-check run check"
   }
 }

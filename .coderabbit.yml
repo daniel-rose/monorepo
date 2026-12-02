@@ -79,9 +79,16 @@ reviews:
         GitHub Actions workflows and the local composite actions they use.
         - Keep pnpm at version 12 (pinned via `packageManager`, installed by `pnpm/action-setup` >= 6.1.0)
         - Use Node.js LTS; the cross-platform job runs the minimum the apps promise (24)
-        - Every check lives in ci.yml, without path filters; release.yml calls it through workflow_call with `cross-platform: false`, so a release depends only on the `checks` job
+        - Every check lives in ci.yml, without path filters; release.yml calls it through workflow_call with `cross-platform: false`, so a release skips the cross-platform job
+        - The `mods` job gets its matrix from .claude-plugin/marketplace.json; values from that file reach scripts only through `env`, never spliced into `run`
         - The `checks` job and release.yml build every workspace (`pnpm build`); a job that tests a subset (cross-platform) builds only that subset and its dependencies
         - semantic-release runs only on `main` (release.yml)
+
+    - path: "**/mod/capabilities.json"
+      instructions: |
+        What a Claude Code mod may do, written by `pnpm mods:check --update` and checked in CI.
+        - An added call, env read or host widens what the mod can reach: check that the mod's change needs it
+        - `hosts.unread` lists code that can reach hosts it does not name (e.g. `process.run`)
 
     - path: "**/package.json"
       instructions: |

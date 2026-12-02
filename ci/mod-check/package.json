@@ -1,0 +1,33 @@
+{
+  "name": "@daniel-rose/mod-check",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Checks each Claude Code mod of the marketplace against its capabilities.json and runs its tests.",
+  "license": "MIT",
+  "author": "Daniel Rose",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "check": "node src/index.ts",
+    "lint": "eslint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test:unit": "vitest",
+    "test:unit:ci": "vitest run --coverage --outputFile=coverage/junit.xml --reporter=junit"
+  },
+  "devDependencies": {
+    "@anthropic-ai/claude-code": "catalog:",
+    "@daniel-rose/eslint-config": "^5.3.1",
+    "@daniel-rose/prettier-config": "^2.0.0",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

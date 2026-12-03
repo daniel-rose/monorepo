@@ -9,6 +9,11 @@
       "name": "ccprofile",
       "source": "./apps/ccprofile/mod",
       "description": "Records the rate limits of the account a session runs on, so ccprofile can start the next session with an account that is not full, and moves a running session to another account with /ccprofile-switch."
+    },
+    {
+      "name": "ctxmeter",
+      "source": "./apps/ctxmeter/mod",
+      "description": "Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction."
     }
   ]
 }

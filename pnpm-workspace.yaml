@@ -17,8 +17,9 @@ catalog:
   '@anolilab/multi-semantic-release': ^4.6.3
   # Exact: ci/mod-check compares what this validator reads from each mod with
   # the mod's capabilities.json, and another version may read more. Dependabot
-  # proposes each update as its own PR.
-  '@anthropic-ai/claude-code': 2.1.331
+  # proposes each update as its own PR. Not below 2.1.332: ctxmeter draws on
+  # the StatusLine component, which older versions do not have.
+  '@anthropic-ai/claude-code': 2.1.332
   '@commitlint/cli': ^21.3.0
   '@commitlint/config-conventional': ^21.3.0
   '@inquirer/checkbox': ^5.3.1

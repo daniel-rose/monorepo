@@ -58,4 +58,7 @@ jobs:
           # pnpm 12 ignores NPM_CONFIG_*; OIDC publishes get provenance anyway,
           # token publishes only with this.
           PNPM_CONFIG_PROVENANCE: true
-        run: pnpm exec multi-semantic-release --ignore-packages='examples/**' --deps.bump=override --deps.prefix='^'
+        # --no-ignore-private: a private package with a release config (a
+        # Claude Code mod such as apps/ctxmeter) gets releases without an npm
+        # publish. Private packages without one are ignored by path.
+        run: pnpm exec multi-semantic-release --no-ignore-private --ignore-packages='examples/**' --ignore-packages='ci/**' --deps.bump=override --deps.prefix='^'

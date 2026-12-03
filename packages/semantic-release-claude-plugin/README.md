@@ -4,10 +4,10 @@
 
 Claude Code updates a plugin only when its version changes. With `version` in `plugin.json`, users get an update for each release and not for every commit. This plugin keeps that version in step with your releases, so nobody has to bump it by hand.
 
-| Step               | Description                                                                                                                                   |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verifyConditions` | The plugin's `plugin.json` exists and has a `name`. With `marketplace`, the marketplace lists the plugin, and its entry has **no** `version`. |
-| `prepare`          | Writes `nextRelease.version` into `plugin.json`, right after `name`, two-space indented. Nothing else in the file changes.                    |
+| Step               | Description                                                                                                                                                                                                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verifyConditions` | The plugin's `plugin.json` exists and has a `name`. With `marketplace`, the marketplace lists the plugin, and its entry has **no** `version`.                                                                                                                           |
+| `prepare`          | Writes `nextRelease.version` into `plugin.json`, right after `name`. The other fields keep their values and order, but the whole file is rewritten as JSON with two-space indentation: an object on one line, like `"author": { "name": "…" }`, is spread over several. |
 
 ## Install
 

@@ -142,6 +142,35 @@ test('keeps the status line command beneath the meter', async ($, on) => {
   await ui.unmount()
 })
 
+test('draws no separator without a status line command', async ($, on) => {
+  setUp(on)
+  await measure($)
+
+  expect(await meterText($)).not.toContain('│')
+})
+
+test('draws a separator after a meter to its left', async ($, on) => {
+  setUp(on)
+  await measure($)
+
+  const text = await meterText($, { text: '' })
+  expect(text.startsWith(' │ |')).toBe(true)
+  expect(text.match(/│/g)).toHaveLength(1)
+})
+
+test('tells what lies beneath that a meter stands left of it', async ($, on) => {
+  setUp(on)
+  const beneath: (string | null)[] = []
+  on('ui.render', { component: 'StatusLine' }, async (_, e, next) => {
+    beneath.push(e.props.text)
+    return next(e)
+  })
+
+  await meterText($)
+  await meterText($, { text: 'orca' })
+  expect(beneath).toEqual(['', 'orca'])
+})
+
 test('leaves the line alone where no row is to spare', async ($, on) => {
   setUp(on)
   await measure($)

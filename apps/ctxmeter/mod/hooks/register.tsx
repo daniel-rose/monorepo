@@ -11,6 +11,7 @@ import COMPACT_TRIGGER from './COMPACT_TRIGGER'
 import END_REASON from './END_REASON'
 import METER from './METER'
 import meterParts from './meterParts'
+import placeOf from './placeOf'
 
 // Every helper that gets `$` lives in this file: `claude plugin validate`
 // follows `$` past an import only into function declarations, which the
@@ -130,14 +131,22 @@ export const register: Register = on => {
     )
 
     // What lies beneath (the statusLine command's output, other mods' rows)
-    // always stays; the separator only stands before a command's output.
+    // always stays. A separator stands after a meter left of this one and
+    // before a command's output.
+    const place = placeOf(e.props.text)
     return (
       <Box flexDirection='row'>
-        {meter}
-        {e.props.text === null ? null : (
+        {place.isAfterMeter ? (
           <Text dimColor>{METER.lineSeparator}</Text>
-        )}
-        {await next(e)}
+        ) : null}
+        {meter}
+        {place.isBeforeCommand ? (
+          <Text dimColor>{METER.lineSeparator}</Text>
+        ) : null}
+        {await next({
+          ...e,
+          props: { ...e.props, text: place.textBeneath },
+        })}
       </Box>
     )
   })

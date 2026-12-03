@@ -23,11 +23,13 @@ The repository is also a Claude Code plugin marketplace, [`.claude-plugin/market
 |--------|-------------|
 | [ccprofile](./apps/ccprofile#choosing-the-account-by-rate-limits) | Records the rate limits of the account a session runs on, for ccprofile's account choice, and adds `/ccprofile-switch`. With ccprofile, install it per profile as its README describes |
 | [ctxmeter](./apps/ctxmeter) | Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction |
+| [usagemeter](./apps/usagemeter) | Shows the account's rate-limit windows in the status line: how much of each is used and when it resets |
 
 ```bash
 claude plugin marketplace add daniel-rose/monorepo
 claude plugin install ccprofile@daniel-rose
 claude plugin install ctxmeter@daniel-rose
+claude plugin install usagemeter@daniel-rose
 ```
 
 Each plugin lives in the `mod/` folder of its app and is released with it: its version in `mod/.claude-plugin/plugin.json` is the app's version. Claude Code updates an installed plugin only when that version changes. Third-party marketplaces do not update on their own: enable auto-update in `/plugin` → **Marketplaces**, or run `claude plugin update <plugin>@daniel-rose`.
@@ -42,6 +44,7 @@ monorepo/
 ├─ packages/semantic-release-claude-plugin/ # semantic-release plugin for Claude Code plugins
 ├─ apps/ccprofile/           # ccprofile CLI
 ├─ apps/ctxmeter/            # context meter for the status line (Claude Code plugin, private)
+├─ apps/usagemeter/          # rate-limit meter for the status line (Claude Code plugin, private)
 ├─ configs/eslint/           # ESLint config
 ├─ configs/prettier/         # Prettier config
 ├─ configs/semantic-release/ # semantic-release config

@@ -14,6 +14,11 @@
       "name": "ctxmeter",
       "source": "./apps/ctxmeter/mod",
       "description": "Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction."
+    },
+    {
+      "name": "usagemeter",
+      "source": "./apps/usagemeter/mod",
+      "description": "Shows the account's rate-limit windows in the status line: how much of each is used and when it resets."
     }
   ]
 }

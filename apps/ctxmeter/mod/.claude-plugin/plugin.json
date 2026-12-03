@@ -1,10 +1,14 @@
 {
   "name": "ctxmeter",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction.",
-  "author": { "name": "Daniel Rose" },
+  "author": {
+    "name": "Daniel Rose"
+  },
   "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/ctxmeter",
   "license": "MIT",
   "types": "./types/index.d.ts",
-  "network": { "hosts": [] }
+  "network": {
+    "hosts": []
+  }
 }

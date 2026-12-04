@@ -307,7 +307,7 @@ const notesOnDisk = (disk: Disk, root = ROOT): Note[] => {
 }
 
 // The team notes folder (team_notes_path's default).
-const teamDir = (root = ROOT) => `${root}/docs/claude-notes`
+const teamDir = (root = ROOT) => `${root}/docs/baton`
 
 // The files in the team folder, `name: text`, in name order.
 const teamFiles = (disk: Disk, root = ROOT): string[] => {

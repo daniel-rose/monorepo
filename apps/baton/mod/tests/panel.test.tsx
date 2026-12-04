@@ -86,7 +86,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       'Keine Notizen und keine Vorschläge.'
     )
     expect((await ui.find({ type: 'Text', text: /Team-Notizen/ }))?.text).toBe(
-      'Team-Notizen: 1 in docs/claude-notes'
+      'Team-Notizen: 1 in docs/baton'
     )
     await ui.unmount()
   })

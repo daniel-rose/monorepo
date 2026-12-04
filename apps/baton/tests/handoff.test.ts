@@ -214,7 +214,7 @@ describe('readOptions', () => {
       suggestions: true,
       suggestEvery: 8,
       suggestModel: 'haiku',
-      teamNotesPath: 'docs/claude-notes',
+      teamNotesPath: 'docs/baton',
     })
   })
 

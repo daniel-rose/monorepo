@@ -18,7 +18,7 @@ const withNote = async ($: Parameters<typeof start>[0]): Promise<void> => {
 const toTeam = ($: Parameters<typeof start>[0]) =>
   baton($, `remember team ${ID}`)
 
-const MOVED = `docs/claude-notes/${MOVED_NAME} angelegt (Commit und PR macht ihr selbst):\n- Squash merges only.`
+const MOVED = `docs/baton/${MOVED_NAME} angelegt (Commit und PR macht ihr selbst):\n- Squash merges only.`
 const STILL_THERE = `Aktiv:\n#${ID} Squash merges only.`
 const IN_BATON =
   'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.'
@@ -85,7 +85,7 @@ test('finishes a move whose team write went through before', async ($, on) => {
   await withNote($)
 
   expect(await toTeam($)).toBe(
-    'Steht schon in docs/claude-notes; die persönliche Notiz ist entfernt:\n- Squash merges only.'
+    'Steht schon in docs/baton; die persönliche Notiz ist entfernt:\n- Squash merges only.'
   )
   expect(teamFiles(disk)).toEqual(['earlier.md: - Squash merges only.\n'])
   expect(await baton($, 'remember list')).toBe(
@@ -140,14 +140,14 @@ test(
 test('refuses a team folder through a link out of the project', async ($, on) => {
   const disk = setUp(on, {
     links: { [`${root}/docs`]: '/home/jane/docs' },
-    files: { '/home/jane/docs/claude-notes/x.md': '- Private\n' },
+    files: { '/home/jane/docs/baton/x.md': '- Private\n' },
   })
   await withNote($)
 
   expect(await toTeam($)).toBe(OUTSIDE)
   expect(
     [...disk.files.keys()].filter(path => path.startsWith('/home/jane/'))
-  ).toEqual(['/home/jane/docs/claude-notes/x.md'])
+  ).toEqual(['/home/jane/docs/baton/x.md'])
   expect(await baton($, 'remember list')).toBe(STILL_THERE)
 })
 

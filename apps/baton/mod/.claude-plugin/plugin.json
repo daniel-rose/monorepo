@@ -50,7 +50,7 @@
       "type": "string",
       "title": "Team notes folder",
       "description": "The team's notes, a folder of Markdown files (one note per file, `- …`), relative to the repository root.",
-      "default": "docs/claude-notes"
+      "default": "docs/baton"
     }
   }
 }

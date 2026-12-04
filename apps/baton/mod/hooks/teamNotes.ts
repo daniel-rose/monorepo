@@ -7,8 +7,9 @@ import normalizeText from './normalizeText'
 
 const ITEM = /^[-*]\s+(.+)$/
 // The opening or closing line of a fenced code block: three or more
-// backticks or tildes (CommonMark), an info string after an opening one.
-const FENCE = /^(`{3,}|~{3,})/
+// backticks or tildes after at most three spaces (CommonMark; four make an
+// indented code line), an info string after an opening one.
+const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const SLUG_MAX = 40
 
 // The items of one team notes file, a Markdown list (`- …`); every other
@@ -20,7 +21,7 @@ const parse = (markdown: string): string[] => {
   let fence: string | undefined
   for (const line of markdown.split(/\r?\n/)) {
     const trimmed = line.trim()
-    const opening = FENCE.exec(trimmed)?.[1]
+    const opening = FENCE.exec(line)?.[1]
     if (fence === undefined && opening !== undefined) {
       fence = opening
     } else if (fence !== undefined) {

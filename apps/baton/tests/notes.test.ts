@@ -414,6 +414,18 @@ describe('teamNotes', () => {
     expect(teamNotes.parse(markdown)).toEqual(['One', 'Two', 'Three'])
   })
 
+  it('takes a fence after at most three spaces', () => {
+    // Four spaces make an indented code line, not a fence.
+    expect(teamNotes.parse('    ```\n\n- Real note')).toEqual(['Real note'])
+    expect(teamNotes.parse('   ```\n- Inside.\n   ```\n- After.')).toEqual([
+      'After.',
+    ])
+    // A fence indented by four does not close one.
+    expect(teamNotes.parse('```\n- Inside.\n    ```\n- Still inside.')).toEqual(
+      []
+    )
+  })
+
   it('writes one note per file', () => {
     expect(teamNotes.content('Two\nlines')).toEqual({
       content: '- Two lines\n',

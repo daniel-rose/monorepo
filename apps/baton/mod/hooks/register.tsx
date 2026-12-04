@@ -5,6 +5,7 @@ import appendTyped from './appendTyped'
 import COMMAND from './COMMAND'
 import frame from './frame'
 import handoff from './handoff'
+import hasSecret from './hasSecret'
 import ignoresAll from './ignoresAll'
 import isTypedSubmission from './isTypedSubmission'
 import LIMITS from './LIMITS'
@@ -362,8 +363,9 @@ const writeEvent = async (
 }
 
 // The team notes: every list item of the Markdown files in the team folder,
-// in the order of their names. A file in place of the folder is read as
-// one; a link out of the repository is not read.
+// in the order of their names, without those that hold a credential. A
+// file in place of the folder is read as one; a link out of the repository
+// is not read.
 const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
   const segments = paths.relative(ctx.options.teamNotesPath)
   if (!Array.isArray(segments)) return []
@@ -371,7 +373,7 @@ const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
   if (path === undefined || !(await $.fs.exists(path))) return []
   const stat = await $.fs.stat(path)
   if (stat.kind === 'file') {
-    return teamNotes.parse(await $.fs.read(path))
+    return withoutSecrets($, teamNotes.parse(await $.fs.read(path)))
   }
   const names = (await $.fs.list(path))
     .filter(entry => entry.kind === 'file' && teamNotes.isNoteFile(entry.name))
@@ -384,12 +386,31 @@ const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
     )
     if (raw !== undefined) items.push(...teamNotes.parse(raw))
   }
-  return items
+  return withoutSecrets($, items)
 }
 
 // Whether the engine's own masking finds a credential the patterns missed.
 const isMasked = async ($: $, words: string): Promise<boolean> =>
   (await $.session.redact(words)) !== words
+
+// The team's items but those with a credential: a token checked in with a
+// note reaches the model no more than one typed into `remember` does.
+const withoutSecrets = async (
+  $: $,
+  items: readonly string[]
+): Promise<string[]> => {
+  const clean: string[] = []
+  for (const item of items) {
+    if (hasSecret(item) || (await isMasked($, item))) {
+      $.ui.log('baton: left out a team note with a credential', {
+        to: 'debug',
+      })
+    } else {
+      clean.push(item)
+    }
+  }
+  return clean
+}
 
 const queueDelta = async ($: $, delta: Delta): Promise<void> => {
   await update($, session, value => ({

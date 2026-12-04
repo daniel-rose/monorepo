@@ -4,7 +4,7 @@ import noteLog from '../hooks/noteLog'
 import batonEngine from './batonEngine'
 
 const { setUp, start, baton, type, context, turn } = batonEngine
-const { notesDir, seedNotes, notesOnDisk, masked } = batonEngine
+const { notesDir, seedNotes, notesOnDisk, masked, teamDir } = batonEngine
 const EVERY_TWO = { options: { suggest_every: 2 } }
 
 const TYPED = [
@@ -307,6 +307,20 @@ test('refuses a typed note with a credential', async ($, on) => {
     )
   ).toBe('Die Notiz sieht nach einem Zugangsdatum aus und wird verworfen.')
   expect(notesOnDisk(disk)).toEqual([])
+})
+
+test('leaves a team note with a credential out of the context', async ($, on) => {
+  const token = `${'gl' + 'pat'}-${'Ab3dEf6hIj'.repeat(3)}`
+  setUp(on, {
+    files: {
+      [`${teamDir()}/deploy.md`]: `- Deploy key ${token}\n- Squash merges only.\n`,
+    },
+  })
+  await start($)
+
+  const block = await context($)
+  expect(block).toContain('Squash merges only.')
+  expect(block).not.toContain(token)
 })
 
 test('keeps a note another session writes at the same moment', async ($, on) => {

@@ -45,6 +45,18 @@ type Disk = {
   percent: number | undefined
   // Work the mod left on a timer waits for `clock.advance`.
   clock: ReturnType<typeof mock.clock>
+  // Each file's modification time: the set-up's own for a file it found,
+  // a later one for each write.
+  mtimes: Map<string, number>
+  epoch: number
+}
+
+// Modification times, never the same in two set-ups: a mod that holds on
+// to what it read of a file finds a file of another test changed.
+let lastTime = 0
+const nextTime = (): number => {
+  lastTime += 1
+  return lastTime
 }
 
 type SetUp = {
@@ -125,6 +137,8 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     compactions: [],
     percent: given.percent,
     clock: mock.clock(on, { now: NOW }),
+    mtimes: new Map(),
+    epoch: nextTime(),
   }
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -191,13 +205,18 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
         .map(path => path.slice(real.length + 1).split('/')[0] ?? '')
     )
     return {
-      value: [...names].map(name => ({
-        name,
-        kind: disk.files.has(`${real}/${name}`) ? 'file' : 'dir',
-        size: 0,
-        mtimeMs: 0,
-        isLink: disk.links.has(`${real}/${name}`),
-      })),
+      value: [...names].map(name => {
+        const path = `${real}/${name}`
+        const text = disk.files.get(path)
+        return {
+          name,
+          kind: text === undefined ? 'dir' : 'file',
+          size: text?.length ?? 0,
+          mtimeMs:
+            text === undefined ? 0 : (disk.mtimes.get(path) ?? disk.epoch),
+          isLink: disk.links.has(path),
+        }
+      }),
     }
   })
   on('fs.read', (_, e) => {
@@ -215,6 +234,7 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     }
     given.onWrite?.(path, disk.files)
     disk.files.set(path, e.text)
+    disk.mtimes.set(path, nextTime())
     return { value: undefined }
   })
   on('ui.toast', (_, e) => {

@@ -245,10 +245,57 @@ type NoteBook = {
   unreadable: number
 }
 
+// What a change file came to when this process read it, by its path: its
+// change, or undefined for one out of bounds. baton never rewrites a change
+// file, so while its size and time stay it is not read again, and a prompt
+// reads only the files added since. A reload starts over.
+type ReadChange = {
+  size: number
+  mtimeMs: number
+  event: NoteEvent | undefined
+}
+const readChanges = new Map<string, ReadChange>()
+
+// One change file as it stands: from what this process read of it, else
+// read now. Null when it cannot be read, or no longer be reached (gone, or
+// a link meanwhile): its change may be missing from the notes.
+const loadChange = async (
+  $: $,
+  at: Place,
+  dir: string,
+  entry: { name: string; size: number; mtimeMs: number }
+): Promise<ReadChange | null> => {
+  const key = paths.join(dir, [entry.name])
+  const known = readChanges.get(key)
+  if (known?.size === entry.size && known.mtimeMs === entry.mtimeMs) {
+    return known
+  }
+  const raw = await readBelow($, at.main, [...NOTES_DIR, entry.name]).catch(
+    (error: unknown) => {
+      $.ui.log(`baton: cannot read ${entry.name}: ${String(error)}`, {
+        to: 'debug',
+      })
+      return null
+    }
+  )
+  if (raw === null) return null
+  if (raw === undefined) {
+    $.ui.log(`baton: cannot reach ${entry.name}`, { to: 'debug' })
+    return null
+  }
+  const event = noteLog.parseEvent(raw)
+  if (event === undefined) {
+    $.ui.log(`baton: left out ${entry.name}`, { to: 'debug' })
+  }
+  const read: ReadChange = { size: entry.size, mtimeMs: entry.mtimeMs, event }
+  readChanges.set(key, read)
+  return read
+}
+
 // Reads the changes in .baton/notes/ of the main checkout, in the order of
-// their names, and what they come to. A change file baton cannot read, or
-// one that is a link or out of bounds, is left out and logged: the other
-// notes stay.
+// their names, and what they come to. A change file out of bounds is left
+// out and logged; one baton cannot read or reach counts as unreadable. The
+// other notes stay.
 const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
   const dir = await place($, at.main, NOTES_DIR)
   if (dir === undefined) {
@@ -257,30 +304,17 @@ const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
   if (!(await $.fs.exists(dir))) {
     return { notes: [], names: [], events: [], unreadable: 0 }
   }
-  const names = (await $.fs.list(dir))
+  const entries = (await $.fs.list(dir))
     .filter(entry => entry.kind === 'file' && noteLog.isLogFile(entry.name))
-    .map(entry => entry.name)
-    .sort()
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const events: NoteEvent[] = []
   let unreadable = 0
-  for (const name of names) {
-    const raw = await readBelow($, at.main, [...NOTES_DIR, name]).catch(
-      (error: unknown) => {
-        unreadable += 1
-        $.ui.log(`baton: cannot read ${name}: ${String(error)}`, {
-          to: 'debug',
-        })
-        return null
-      }
-    )
-    if (raw === null) continue
-    const event = raw === undefined ? undefined : noteLog.parseEvent(raw)
-    if (event === undefined) {
-      $.ui.log(`baton: left out ${name}`, { to: 'debug' })
-    } else {
-      events.push(event)
-    }
+  for (const entry of entries) {
+    const read = await loadChange($, at, dir, entry)
+    if (read === null) unreadable += 1
+    else if (read.event !== undefined) events.push(read.event)
   }
+  const names = entries.map(entry => entry.name)
   return { notes: noteLog.replay(events), names, events, unreadable }
 }
 

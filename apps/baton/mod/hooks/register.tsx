@@ -295,8 +295,10 @@ const loadChange = async (
 
 // Reads the changes in .baton/notes/ of the main checkout, in the order of
 // their names, and what they come to. A change file out of bounds is left
-// out and logged; one baton cannot read or reach counts as unreadable. The
-// other notes stay.
+// out and logged; one baton cannot read or reach counts as unreadable, as
+// does an entry under a change file's name that is no regular file (a
+// link, a folder): its change, a drop perhaps, may be missing. The other
+// notes stay.
 const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
   const dir = await place($, at.main, NOTES_DIR)
   if (dir === undefined) {
@@ -306,12 +308,16 @@ const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
     return { notes: [], names: [], events: [], unreadable: 0 }
   }
   const entries = (await $.fs.list(dir))
-    .filter(entry => entry.kind === 'file' && noteLog.isLogFile(entry.name))
+    .filter(entry => noteLog.isLogFile(entry.name))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const events: NoteEvent[] = []
   let unreadable = 0
   for (const entry of entries) {
-    const read = await loadChange($, at, dir, entry)
+    const isFile = entry.kind === 'file' && !entry.isLink
+    if (!isFile) {
+      $.ui.log(`baton: ${entry.name} is no regular file`, { to: 'debug' })
+    }
+    const read = isFile ? await loadChange($, at, dir, entry) : null
     if (read === null) unreadable += 1
     else if (read.event !== undefined) events.push(read.event)
   }

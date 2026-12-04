@@ -236,6 +236,22 @@ test('keeps the notes out of the context while a change file cannot be reached',
   expect(disk.logs.join('\n')).toContain('cannot reach')
 })
 
+test('keeps the notes out of the context while a change file is a link', async ($, on) => {
+  const disk = setUp(on, {
+    files: seedNotes([
+      { id: otherId(1), text: 'Use pnpm, not npm.', status: 'active' },
+    ]),
+  })
+  await start($)
+  // The drop of the note, now under a change file's name a link into
+  // nothing.
+  const dropFile = `${notesDir()}/${noteLog.fileName(batonEngine.now, other, 2)}`
+  disk.links.set(dropFile, `${batonEngine.root}/nowhere.json`)
+
+  expect(await context($)).toBeUndefined()
+  expect(disk.logs.join('\n')).toContain('is no regular file')
+})
+
 test('leaves out a change file under a note id baton never makes', async ($, on) => {
   // A file the repository brought along, under a name of baton's form,
   // adds a note whose whole id is the label of the person's note.

@@ -58,6 +58,27 @@ const below = (realPath: string, realRoot: string): string[] | undefined => {
   return realPath.slice(prefix.length).split(separator)
 }
 
-const paths = { isForbidden, relative, join, below }
+// Whether two names in one folder may be the same entry: macOS and Windows
+// file systems ignore case, and macOS keeps a name decomposed (NFD). Taken
+// as the same where only that differs, so a check errs on refusing.
+const isSameName = (a: string, b: string): boolean =>
+  a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+
+// Whether a resolved root lies in a folder baton never writes in: a
+// repository inside .claude/ (`~/.claude` kept as a repository, a
+// marketplace's clone) or .git/.
+const isForbiddenRoot = (realRoot: string): boolean =>
+  realRoot
+    .split(/[\\/]/)
+    .some(segment => FORBIDDEN_DIRS.includes(segment.toLowerCase()))
+
+const paths = {
+  isForbidden,
+  isForbiddenRoot,
+  isSameName,
+  relative,
+  join,
+  below,
+}
 
 export default paths

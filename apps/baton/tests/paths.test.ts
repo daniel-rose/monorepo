@@ -78,6 +78,35 @@ describe('paths.isForbidden', () => {
   })
 })
 
+describe('paths.isSameName', () => {
+  it('takes names that differ in case only as one', () => {
+    expect(paths.isSameName('HANDOFF.md', 'handoff.md')).toBe(true)
+  })
+
+  it('takes a decomposed name (macOS) as the composed one', () => {
+    expect(paths.isSameName('U\u0308bergabe.md', 'Übergabe.md')).toBe(true)
+  })
+
+  it('tells other names apart', () => {
+    expect(paths.isSameName('handoff.md', 'handoff.mdx')).toBe(false)
+  })
+})
+
+describe('paths.isForbiddenRoot', () => {
+  it.each([
+    '/home/jane/.claude',
+    '/home/jane/.Claude/plugins/marketplaces/x',
+    'C:\\Users\\jane\\.claude\\x',
+    '/work/repo/.git/modules/sub',
+  ])('refuses a repository at %s', root => {
+    expect(paths.isForbiddenRoot(root)).toBe(true)
+  })
+
+  it('takes an ordinary repository', () => {
+    expect(paths.isForbiddenRoot('/work/claude-notes')).toBe(false)
+  })
+})
+
 describe('paths.join', () => {
   it('joins with the root’s separator', () => {
     expect(paths.join('/repo', ['.baton', 'notes.json'])).toBe(

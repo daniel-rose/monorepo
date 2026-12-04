@@ -300,6 +300,36 @@ test('keeps nothing outside a repository', async ($, on) => {
   expect(disk.files.size).toBe(0)
 })
 
+test('writes through no link into nothing spelled in another case', async ($, on) => {
+  // On macOS and Windows `.GITIGNORE` is `.gitignore`: a write to the one
+  // would follow the link of the other out of the project. This in-memory
+  // file system tells case apart; the check must not rely on that.
+  const disk = setUp(on, {
+    links: { [`${root}/.baton/.GITIGNORE`]: '/home/jane/.zshenv' },
+    files: { [`${root}/.baton/README`]: 'checked in\n' },
+  })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'baton: Fehler, Details im Debug-Log (claude --debug).'
+  )
+  expect(disk.files.has(`${root}/.baton/.gitignore`)).toBe(false)
+  expect(disk.files.has('/home/jane/.zshenv')).toBe(false)
+  expect(notesOnDisk(disk)).toEqual([])
+  expect(disk.logs.join('\n')).toContain('refused to write .baton/.gitignore')
+})
+
+test('keeps no note for a repository inside .claude/', async ($, on) => {
+  const disk = setUp(on, { mainRoot: '/home/jane/.claude/plugins/x' })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Gedächtnis aus: kein Repository. Die Übergabe-Struktur bleibt aktiv.'
+  )
+  expect(notesOnDisk(disk, '/home/jane/.claude/plugins/x')).toEqual([])
+  expect(disk.files.size).toBe(0)
+})
+
 test('keeps no note in the worktree when the main checkout is gone', async ($, on) => {
   const disk = setUp(on, { mainRoot: '/work/main', isMainRootMissing: true })
   await start($)

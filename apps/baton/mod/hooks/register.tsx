@@ -110,23 +110,27 @@ const realPathOf = async ($: $, path: string): Promise<string | undefined> => {
 }
 
 // The project, or undefined outside a repository: memory is off there and
-// nothing is written.
+// nothing is written. Off too for a repository in .claude/ or .git/.
 const locate = async ($: $): Promise<Place | undefined> => {
   const copy = await $.vcs
     .detect({ path: await $.session.root() })
     .catch(() => null)
   if (copy === null) return undefined
   const root = await realPathOf($, copy.root)
-  if (root === undefined) return undefined
+  if (root === undefined || paths.isForbiddenRoot(root)) return undefined
   if (copy.mainRoot === null) return { root, main: root }
   // A main checkout that does not resolve leaves memory off: falling back
   // to the worktree would keep notes the main checkout never shows.
   const main = await realPathOf($, copy.mainRoot)
-  return main === undefined ? undefined : { root, main }
+  return main === undefined || paths.isForbiddenRoot(main)
+    ? undefined
+    : { root, main }
 }
 
 // Whether `name` stands in the folder although it did not resolve: a link
-// into nothing, which a write would follow wherever it points.
+// into nothing, which a write would follow wherever it points. Any entry
+// whose name differs in case or Unicode form only counts: on macOS and
+// Windows it is the same one.
 const isUnresolvedEntry = async (
   $: $,
   folder: string,
@@ -134,7 +138,10 @@ const isUnresolvedEntry = async (
 ): Promise<boolean> => {
   if (name === undefined) return false
   const entries = await $.fs.list(folder).catch(() => undefined)
-  return entries === undefined || entries.some(entry => entry.name === name)
+  return (
+    entries === undefined ||
+    entries.some(entry => paths.isSameName(entry.name, name))
+  )
 }
 
 // Where `segments` below `base` lands once every link of the part that

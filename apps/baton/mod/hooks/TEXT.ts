@@ -97,6 +97,8 @@ const de = {
   listSuggested: 'Vorschläge:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} neue Vorschläge – /baton zum Prüfen`,
+  notesUnreadable:
+    'Eine Notiz-Datei in .baton/notes/ ist gerade nicht lesbar; baton ändert keine Notiz, bis sie es wieder ist (Details im Debug-Log).',
   teamNotFolder: (path: string) =>
     `${path} ist eine Datei; die Team-Notizen sind ein Ordner mit einer Datei pro Notiz.`,
   teamInBaton:
@@ -200,6 +202,8 @@ const en: typeof de = {
   listSuggested: 'Suggestions:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} new suggestions – /baton to review`,
+  notesUnreadable:
+    'A note file in .baton/notes/ cannot be read right now; baton changes no note until it can (details in the debug log).',
   teamNotFolder: (path: string) =>
     `${path} is a file; the team notes are a folder with one file per note.`,
   teamInBaton:

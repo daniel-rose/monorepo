@@ -36,7 +36,9 @@ const contextBlock = (input: {
     parts.push(
       '',
       PROMPTS.personalHeading,
-      ...input.active.map(note => item({ id: note.label, text: note.text }))
+      // The whole id, as the changes for the model name it: a label can
+      // grow once another note shares its start.
+      ...input.active.map(item)
     )
   }
   if (input.team.length > 0) {

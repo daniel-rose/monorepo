@@ -221,25 +221,45 @@ const writeBaton = async (
 
 const NOTES_DIR = [STORAGE.dirName, STORAGE.notesDirName]
 
-// The personal notes and the log they come from (noteLog).
-type NoteBook = { notes: Note[]; names: string[]; events: NoteEvent[] }
+// The personal notes and the log they come from (noteLog). `unreadable`:
+// change files that could not be read this time, whose changes the notes
+// may lack.
+type NoteBook = {
+  notes: Note[]
+  names: string[]
+  events: NoteEvent[]
+  unreadable: number
+}
 
 // Reads the changes in .baton/notes/ of the main checkout, in the order of
 // their names, and what they come to. A change file baton cannot read, or
-// one that is a link, is left out and logged.
+// one that is a link or out of bounds, is left out and logged: the other
+// notes stay.
 const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
   const dir = await place($, at.main, NOTES_DIR)
   if (dir === undefined) {
     throw new Error(`refused to read ${NOTES_DIR.join('/')}`)
   }
-  if (!(await $.fs.exists(dir))) return { notes: [], names: [], events: [] }
+  if (!(await $.fs.exists(dir))) {
+    return { notes: [], names: [], events: [], unreadable: 0 }
+  }
   const names = (await $.fs.list(dir))
     .filter(entry => entry.kind === 'file' && noteLog.isLogFile(entry.name))
     .map(entry => entry.name)
     .sort()
   const events: NoteEvent[] = []
+  let unreadable = 0
   for (const name of names) {
-    const raw = await readBelow($, at.main, [...NOTES_DIR, name])
+    const raw = await readBelow($, at.main, [...NOTES_DIR, name]).catch(
+      (error: unknown) => {
+        unreadable += 1
+        $.ui.log(`baton: cannot read ${name}: ${String(error)}`, {
+          to: 'debug',
+        })
+        return null
+      }
+    )
+    if (raw === null) continue
     const event = raw === undefined ? undefined : noteLog.parseEvent(raw)
     if (event === undefined) {
       $.ui.log(`baton: left out ${name}`, { to: 'debug' })
@@ -247,7 +267,18 @@ const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
       events.push(event)
     }
   }
-  return { notes: noteLog.replay(events), names, events }
+  return { notes: noteLog.replay(events), names, events, unreadable }
+}
+
+// The notes to change: with a change file unread, a change could rest on
+// notes that are not all there, so none is made until it reads again.
+const loadForChange = async (
+  $: $,
+  ctx: Ctx,
+  at: Place
+): Promise<NoteBook | string> => {
+  const book = await loadNotes($, at)
+  return book.unreadable > 0 ? ctx.text.notesUnreadable : book
 }
 
 // This process's writer: made once, from the session id and a random value,
@@ -385,7 +416,8 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   if (await isMasked($, words)) return ctx.text.textProblems.secret
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
-  const book = await loadNotes($, at)
+  const book = await loadForChange($, ctx, at)
+  if (typeof book === 'string') return book
   if (noteLog.isKnown(book.notes, words)) return ctx.text.noteKnown
   const { writer, number } = await allocate($, book, 'note')
   const id = noteLog.noteId(writer, number)
@@ -398,15 +430,23 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
     origin: 'user',
     at: await isoNow($),
   })
-  const label =
-    noteLog.labels([...book.notes.map(note => note.id), id]).get(id) ?? id
-  await queueDelta($, { kind: 'added', id: label, text })
-  return ctx.text.noteAdded(label)
+  await queueDelta($, { kind: 'added', id, text })
+  return ctx.text.noteAdded(noteLog.labelFor(book.events, id))
 }
 
-// Approves a suggestion or drops a note: one change file, then the change
-// for the model (an approved note is new to it, a dropped active one is
-// withdrawn).
+// The note `id` as the log stands after a change was written: what the
+// change came to, whatever another session wrote meanwhile.
+const noteAfter = async (
+  $: $,
+  at: Place,
+  id: string
+): Promise<Note | undefined> =>
+  (await loadNotes($, at)).notes.find(note => note.id === id)
+
+// Approves a suggestion or drops a note: one change file, then, by what the
+// log came to, the answer and the change for the model (an approved note is
+// new to it, a dropped active one is withdrawn). A suggestion another
+// session dropped meanwhile stays dropped, and the approval says so.
 const changeNote = async (
   $: $,
   ctx: Ctx,
@@ -415,7 +455,8 @@ const changeNote = async (
 ): Promise<string> => {
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
-  const book = await loadNotes($, at)
+  const book = await loadForChange($, ctx, at)
+  if (typeof book === 'string') return book
   const found = noteLog.resolve(book.notes, op, id)
   if ('error' in found) return ctx.text.noteErrors[found.error](id)
   const { note } = found
@@ -425,14 +466,18 @@ const changeNote = async (
     id: note.id,
     at: await isoNow($),
   })
+  const after = await noteAfter($, at, note.id)
   if (op === 'approve') {
-    await queueDelta($, { kind: 'added', id: note.label, text: note.text })
-  } else if (note.status === 'active') {
-    await queueDelta($, { kind: 'withdrawn', id: note.label, text: note.text })
+    if (after?.status !== 'active') return ctx.text.noteErrors['not-found'](id)
+    await queueDelta($, { kind: 'added', id: note.id, text: note.text })
+    return ctx.text.noteApproved(note.label)
   }
-  return op === 'approve'
-    ? ctx.text.noteApproved(note.label)
-    : ctx.text.noteDropped(note.label)
+  if (after !== undefined)
+    throw new Error(`the drop of ${note.id} did not apply`)
+  if (note.status === 'active') {
+    await queueDelta($, { kind: 'withdrawn', id: note.id, text: note.text })
+  }
+  return ctx.text.noteDropped(note.label)
 }
 
 const approve = async ($: $, ctx: Ctx, id: string): Promise<string> =>
@@ -510,7 +555,8 @@ const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   if (at === undefined) return ctx.text.memoryOff
   const team = await placeTeam($, ctx, at)
   if (typeof team === 'string') return team
-  const book = await loadNotes($, at)
+  const book = await loadForChange($, ctx, at)
+  if (typeof book === 'string') return book
   const found = noteLog.resolve(book.notes, 'team', id)
   if ('error' in found) return ctx.text.noteErrors[found.error](id)
   const { note } = found
@@ -526,6 +572,9 @@ const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
     id: note.id,
     at: await isoNow($),
   })
+  if ((await noteAfter($, at, note.id)) !== undefined) {
+    throw new Error(`the move of ${note.id} did not apply`)
+  }
   const { line } = teamNotes.content(note.text)
   return path === undefined
     ? ctx.text.noteInTeam(ctx.options.teamNotesPath, line)
@@ -726,7 +775,7 @@ const keepSuggestions = async (
   for (const { text, quote } of accepted) {
     const book = await loadNotes($, at)
     const open = noteLog.withStatus(book.notes, 'suggested').length
-    if (open >= LIMITS.openSuggestionsMax) break
+    if (book.unreadable > 0 || open >= LIMITS.openSuggestionsMax) break
     if (noteLog.isKnown(book.notes, text)) continue
     // Right before the write: a run that `/clear` left behind keeps
     // nothing of what it found.

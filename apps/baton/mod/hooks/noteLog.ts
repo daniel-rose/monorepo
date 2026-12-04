@@ -112,48 +112,80 @@ const serialize = (event: NoteEvent): string =>
 
 const keyOf = (text: string): string => normalizeText(text).toLowerCase()
 
+// Every id the log ever added, the notes gone since included: a label is
+// unique among them, so the label of a dropped note never names another.
+const addedIds = (events: readonly NoteEvent[]): string[] => [
+  ...new Set(events.filter(event => event.op === 'add').map(event => event.id)),
+]
+
+type Change = Exclude<NoteEvent, { op: 'add' }>
+
+const applyChange = (notes: Map<string, Note>, change: Change): void => {
+  const note = notes.get(change.id)
+  if (note === undefined) return
+  if (change.op === 'approve') {
+    if (note.status === 'suggested') {
+      notes.set(change.id, { ...note, status: 'active' })
+    }
+  } else {
+    notes.delete(change.id)
+  }
+}
+
 // The notes the changes come to, in the order given (sorted by file name).
 // The rules hold however the changes interleave: an id counts once, a text
 // once, and a suggestion beyond LIMITS.openSuggestionsMax open ones is not
-// taken. A change of a note that is gone changes nothing.
+// taken. A change of a note that is gone changes nothing. A change that
+// sorts before the note it changes (a clock set back) waits for it.
 const replay = (events: readonly NoteEvent[]): Note[] => {
   const notes = new Map<string, Note>()
+  const seen = new Set<string>()
+  const waiting = new Map<string, Change[]>()
   for (const event of events) {
-    const note = notes.get(event.id)
-    if (event.op === 'add') {
-      const isTaken =
-        note !== undefined ||
-        [...notes.values()].some(one => keyOf(one.text) === keyOf(event.text))
-      const open = [...notes.values()].filter(
-        one => one.status === 'suggested'
-      ).length
-      const isOverLimit =
-        event.origin === 'suggested' && open >= LIMITS.openSuggestionsMax
-      if (isTaken || isOverLimit) continue
-      notes.set(event.id, {
-        id: event.id,
-        label: event.id,
-        text: normalizeText(event.text),
-        origin: event.origin,
-        // What the person typed is active at once; a suggestion waits.
-        status: event.origin === 'user' ? 'active' : 'suggested',
-        ...(event.quote === undefined ? {} : { quote: event.quote }),
-        createdAt: event.at,
-      })
-    } else if (note === undefined) {
-      continue
-    } else if (event.op === 'approve') {
-      if (note.status === 'suggested') {
-        notes.set(event.id, { ...note, status: 'active' })
+    if (event.op !== 'add') {
+      if (seen.has(event.id)) {
+        applyChange(notes, event)
+      } else {
+        waiting.set(event.id, [...(waiting.get(event.id) ?? []), event])
       }
-    } else {
-      notes.delete(event.id)
+      continue
     }
+    if (seen.has(event.id)) continue
+    seen.add(event.id)
+    const isTaken = [...notes.values()].some(
+      one => keyOf(one.text) === keyOf(event.text)
+    )
+    const open = [...notes.values()].filter(
+      one => one.status === 'suggested'
+    ).length
+    const isOverLimit =
+      event.origin === 'suggested' && open >= LIMITS.openSuggestionsMax
+    if (isTaken || isOverLimit) continue
+    notes.set(event.id, {
+      id: event.id,
+      label: event.id,
+      text: normalizeText(event.text),
+      origin: event.origin,
+      // What the person typed is active at once; a suggestion waits.
+      status: event.origin === 'user' ? 'active' : 'suggested',
+      ...(event.quote === undefined ? {} : { quote: event.quote }),
+      createdAt: event.at,
+    })
+    for (const change of waiting.get(event.id) ?? []) {
+      applyChange(notes, change)
+    }
+    waiting.delete(event.id)
   }
-  const kept = [...notes.values()]
-  const labelOf = labels(kept.map(note => note.id))
-  return kept.map(note => ({ ...note, label: labelOf.get(note.id) ?? note.id }))
+  const labelOf = labels(addedIds(events))
+  return [...notes.values()].map(note => ({
+    ...note,
+    label: labelOf.get(note.id) ?? note.id,
+  }))
 }
+
+// The label a new note `id` gets among what the log added so far.
+const labelFor = (events: readonly NoteEvent[], id: string): string =>
+  labels([...addedIds(events), id]).get(id) ?? id
 
 const withStatus = (notes: readonly Note[], status: Note['status']): Note[] =>
   notes.filter(note => note.status === status)
@@ -205,6 +237,7 @@ const noteLog = {
   writerOf,
   noteId,
   labels,
+  labelFor,
   fileName,
   isLogFile,
   parseEvent,

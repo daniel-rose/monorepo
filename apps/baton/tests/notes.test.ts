@@ -39,6 +39,41 @@ const SEEDED: NoteEvent[] = [
 const seeded = (): Note[] => noteLog.replay(SEEDED)
 
 describe('noteLog.replay', () => {
+  it('applies a change that sorts before its note once the note comes', () => {
+    // A clock set back after the add: the drop's file name sorts first.
+    const notes = noteLog.replay([
+      change('drop', 'a1b2c3-1'),
+      add('a1b2c3-1', 'Use pnpm.'),
+      change('approve', 'a1b2c3-2'),
+      add('a1b2c3-2', 'Tests run headless.', 'suggested'),
+    ])
+
+    expect(notes.map(({ id, status }) => `${id} ${status}`)).toEqual([
+      'a1b2c3-2 active',
+    ])
+  })
+
+  it('never lets the label of a dropped note name another', () => {
+    const dropped = 'a1b2c3d400000000-1'
+    const later = 'a1b2c3d411111111-1'
+    const before = noteLog.replay([add(dropped, 'Use pnpm.')])
+    expect(before[0]?.label).toBe('a1b2c3-1')
+
+    const notes = noteLog.replay([
+      add(dropped, 'Use pnpm.'),
+      change('drop', dropped),
+      add(later, 'Tests run headless.'),
+    ])
+
+    expect(notes.map(({ label }) => label)).toEqual(['a1b2c3d41-1'])
+    expect(noteLog.resolve(notes, 'drop', 'a1b2c3-1')).toEqual({
+      error: 'not-found',
+    })
+    expect(noteLog.labelFor([add(dropped, 'Use pnpm.')], later)).toBe(
+      'a1b2c3d41-1'
+    )
+  })
+
   it('makes a typed note active and a suggestion wait', () => {
     expect(seeded().map(({ id, status }) => ({ id, status }))).toEqual([
       { id: 'a1b2c3-1', status: 'active' },

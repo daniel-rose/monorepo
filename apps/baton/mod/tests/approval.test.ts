@@ -4,7 +4,7 @@ import noteLog from '../hooks/noteLog'
 import batonEngine from './batonEngine'
 
 const { setUp, start, baton, type, context, turn } = batonEngine
-const { notesDir, seedNotes, notesOnDisk } = batonEngine
+const { notesDir, seedNotes, notesOnDisk, masked } = batonEngine
 const EVERY_TWO = { options: { suggest_every: 2 } }
 
 const TYPED = [
@@ -45,7 +45,10 @@ test(
       'Vorschlag #a1b2c3-1 übernommen.'
     )
 
-    expect(await context($)).toContain('- [#a1b2c3-1] Use pnpm, not npm.')
+    // The whole id, which stays as other notes come.
+    expect(masked(await context($))).toContain(
+      '- [#a1b2c3d4~-1] Use pnpm, not npm.'
+    )
   }
 )
 
@@ -72,8 +75,8 @@ test(
     await type($, 'Weiter.')
     await type($, 'Und weiter.')
 
-    expect(disk.contexts.at(-2)?.join('\n')).toContain(
-      'Added:\n- [#a1b2c3-1] Use pnpm, not npm.'
+    expect(masked(disk.contexts.at(-2)?.join('\n'))).toContain(
+      'Added:\n- [#a1b2c3d4~-1] Use pnpm, not npm.'
     )
     expect(disk.contexts.at(-1)).toEqual([])
   }
@@ -145,6 +148,62 @@ test('injects no note out of bounds that the repository brought along', async ($
   expect(disk.logs.join('\n')).toContain('left out')
 })
 
+test('says an approval failed when another session dropped the suggestion first', async ($, on) => {
+  const seeded = seedNotes([
+    { id: 'f9e8d7-1', text: 'Use pnpm, not npm.', status: 'suggested' },
+  ])
+  // The other session's drop lands as this approval is written, under a
+  // name that sorts first: the log drops the suggestion, then approves
+  // nothing.
+  const otherDrop = `${notesDir()}/${noteLog.fileName(Date.UTC(2026, 11, 1, 9), 'f9e8d7', 9)}`
+  const disk = setUp(on, {
+    files: seeded,
+    onWrite: (path, files) => {
+      if (path.startsWith(`${notesDir()}/`) && path !== otherDrop) {
+        files.set(
+          otherDrop,
+          noteLog.serialize({
+            version: 1,
+            op: 'drop',
+            id: 'f9e8d7-1',
+            at: '2026-12-01T09:00:00.000Z',
+          })
+        )
+      }
+    },
+  })
+  await start($)
+
+  expect(await baton($, 'remember ok f9e8d7-1')).toBe('Keine Notiz #f9e8d7-1.')
+  await type($, 'Weiter.')
+
+  expect(disk.contexts.at(-1)).toEqual([])
+  expect(await context($)).toBeUndefined()
+})
+
+test('keeps the readable notes when one change file cannot be read', async ($, on) => {
+  const seeded = seedNotes([
+    { id: 'f9e8d7-1', text: 'Use pnpm, not npm.', status: 'active' },
+    { id: 'f9e8d7-2', text: 'Tests run headless.', status: 'active' },
+  ])
+  const unreadable = Object.keys(seeded)[1] ?? ''
+  const disk = setUp(on, {
+    files: seeded,
+    isReadRefused: path => path === unreadable,
+  })
+  await start($)
+
+  expect(await context($)).toContain('- [#f9e8d7-1] Use pnpm, not npm.')
+  expect(await baton($, 'remember list')).toBe(
+    'Aktiv:\n#f9e8d7-1 Use pnpm, not npm.'
+  )
+  // A change could rest on notes that are not all there: none is made.
+  expect(await baton($, 'remember drop f9e8d7-1')).toBe(
+    'Eine Notiz-Datei in .baton/notes/ ist gerade nicht lesbar; baton ändert keine Notiz, bis sie es wieder ist (Details im Debug-Log).'
+  )
+  expect(notesOnDisk(disk)).toHaveLength(2)
+})
+
 test('asks nothing while 20 suggestions are open', EVERY_TWO, async ($, on) => {
   const open = Array.from({ length: 20 }, (_, index) => ({
     id: `f9e8d7-${index + 1}`,
@@ -191,7 +250,9 @@ test('a typed note is active at once', async ($, on) => {
     'Notiz #a1b2c3-1 gespeichert.'
   )
 
-  expect(await context($)).toContain('- [#a1b2c3-1] Squash-Merges only.')
+  expect(masked(await context($))).toContain(
+    '- [#a1b2c3d4~-1] Squash-Merges only.'
+  )
 })
 
 test('refuses a note that exists already', async ($, on) => {
@@ -276,8 +337,8 @@ test('a dropped note is withdrawn from the context', async ($, on) => {
   await type($, 'Weiter.')
 
   expect(await context($)).toBeUndefined()
-  expect(disk.contexts.at(-1)?.join('\n')).toContain(
-    'Withdrawn, no longer applies:\n- [#a1b2c3-1] Squash-Merges only.'
+  expect(masked(disk.contexts.at(-1)?.join('\n'))).toContain(
+    'Withdrawn, no longer applies:\n- [#a1b2c3d4~-1] Squash-Merges only.'
   )
 })
 

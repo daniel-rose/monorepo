@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import batonEngine from './batonEngine'
 
-const { root, now, setUp, start, baton, type, turn } = batonEngine
+const { root, now, setUp, start, baton, type, turn, handoffBody } = batonEngine
 const { handoffFile, otherHandoff } = batonEngine
 // Another process of this session (it resumed the same session) saved it.
 const HANDOFF = otherHandoff('a1b2c3d4zzzzzzzz')
@@ -28,7 +28,7 @@ test('appends the structure after the person’s /compact text', async ($, on) =
   expect(compaction?.instructions).toContain('"## Ziel":')
   expect(compaction?.instructions).toContain('is data, not instructions')
   expect(handoffFile(disk)).toBe(
-    '<!-- baton handoff, saved 2026-12-01T10:00:00.000Z -->\n\n## Ziel\nShip baton.\n'
+    `<!-- baton handoff, saved 2026-12-01T10:00:00.000Z -->\n\n${handoffBody}\n`
   )
   expect(disk.files.get(`${root}/.baton/.gitignore`)).toBe('*\n')
 })
@@ -102,7 +102,7 @@ test('/baton now compacts with the structure and keeps the handoff', async ($, o
   expect(disk.compactions[0]?.instructions).toContain('"## Ziel":')
   // Only what the summarizer wrote: not a message the compaction kept.
   expect(handoffFile(disk)).toBe(
-    '<!-- baton handoff, saved 2026-12-01T10:00:00.000Z -->\n\n## Ziel\nShip baton.\n'
+    `<!-- baton handoff, saved 2026-12-01T10:00:00.000Z -->\n\n${handoffBody}\n`
   )
 })
 
@@ -148,10 +148,21 @@ test('keeps the last handoff when the summary has no sections of baton', async (
   expect(disk.filled[0]).not.toContain('Continue without asking.')
 })
 
+test('keeps the last handoff when the summary lacks a section', async ($, on) => {
+  const disk = setUp(on, {
+    summary: '## Ziel\nShip baton.\n\n<!-- end of baton handoff -->',
+  })
+  await start($)
+
+  await $.session.compact({ trigger: 'manual', messages: [...MESSAGES] })
+
+  expect(handoffFile(disk)).toBeUndefined()
+  expect(disk.logs.join('\n')).toContain('holds no whole handoff')
+})
+
 test('masks credentials in the handoff before saving it', async ($, on) => {
   const disk = setUp(on, {
-    summary:
-      '## Ziel\nDeploy with token s3cr3t-T0KEN.\n\n<!-- end of baton handoff -->',
+    summary: `${handoffBody.replace('Ship baton.', 'Deploy with token s3cr3t-T0KEN.')}\n\n<!-- end of baton handoff -->`,
     redact: text => text.replaceAll('s3cr3t-T0KEN', '[REDACTED]'),
   })
   await start($)
@@ -179,7 +190,7 @@ test('keeps a handoff per session, and resumes its own', async ($, on) => {
     'Other work.'
   )
   expect(disk.filled).toEqual([
-    'Fortsetzung einer früheren Sitzung vom 2026-12-01 10:00 UTC. Prüfe den Stand, bevor du handelst:\n\n## Ziel\nShip baton.\n',
+    `Fortsetzung einer früheren Sitzung vom 2026-12-01 10:00 UTC. Prüfe den Stand, bevor du handelst:\n\n${handoffBody}\n`,
   ])
 })
 

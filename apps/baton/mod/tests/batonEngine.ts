@@ -3,12 +3,20 @@ import type { Engine } from 'claude-code/testing'
 import { mock } from 'claude-code/testing'
 
 import noteLog from '../hooks/noteLog'
+import TEXT from '../hooks/TEXT'
 import type { Note, NoteEvent } from '../hooks/types'
 
 const ROOT = '/work/repo'
 // The session's id; its tag in note ids is `a1b2c3`.
 const SESSION_ID = 'a1b2c3d4-0000-4000-8000-000000000000'
 const NOW = Date.UTC(2026, 11, 1, 10, 0, 0)
+// baton's seven sections as the summarizer writes them: the goal "Ship
+// baton.", every other section a line of its own.
+const HANDOFF_BODY = Object.values(TEXT.de.headings)
+  .map((heading, index) =>
+    index === 0 ? `## ${heading}\nShip baton.` : `## ${heading}\n- ${heading}.`
+  )
+  .join('\n\n')
 const USAGE = {
   input_tokens: 10,
   output_tokens: 10,
@@ -242,7 +250,7 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
           // marker, then the engine's own frame.
           text:
             given.summary ??
-            '## Ziel\nShip baton.\n\n<!-- end of baton handoff -->\n\nContinue without asking.',
+            `${HANDOFF_BODY}\n\n<!-- end of baton handoff -->\n\nContinue without asking.`,
           toolUses: [],
         },
         // A message the compaction kept: part of the transcript, not of
@@ -367,6 +375,7 @@ const teamFiles = (disk: Disk, root = ROOT): string[] => {
 const batonEngine = {
   root: ROOT,
   now: NOW,
+  handoffBody: HANDOFF_BODY,
   setUp,
   start,
   baton,

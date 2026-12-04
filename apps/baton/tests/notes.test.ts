@@ -371,6 +371,25 @@ describe('teamNotes', () => {
     ).toEqual(['One', 'Two', 'Three'])
   })
 
+  it('reads nothing in a fenced code block', () => {
+    const markdown = [
+      '- One',
+      '```markdown',
+      '- Run tests headless.',
+      '~~~',
+      '- Still inside.',
+      '```',
+      '- Two',
+      '~~~~',
+      '- Inside tildes.',
+      '```',
+      '~~~~',
+      '- Three',
+    ].join('\n')
+
+    expect(teamNotes.parse(markdown)).toEqual(['One', 'Two', 'Three'])
+  })
+
   it('writes one note per file', () => {
     expect(teamNotes.content('Two\nlines')).toEqual({
       content: '- Two lines\n',

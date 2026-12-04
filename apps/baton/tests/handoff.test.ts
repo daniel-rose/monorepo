@@ -4,6 +4,7 @@ import handoff from '../mod/hooks/handoff'
 import newMessagesText from '../mod/hooks/newMessagesText'
 import readOptions from '../mod/hooks/readOptions'
 import shouldAutoCompact from '../mod/hooks/shouldAutoCompact'
+import TEXT from '../mod/hooks/TEXT'
 
 const SAVED = Date.parse('2026-12-01T10:30:00.000Z')
 const DAY = 24 * 60 * 60 * 1000
@@ -40,28 +41,36 @@ describe('handoff.instructions', () => {
 })
 
 describe('handoff.extract', () => {
+  const DE = Object.values(TEXT.de.headings)
+  const EN = Object.values(TEXT.en.headings)
+  // baton's seven sections, a line each; the last one's as given.
+  const body = (headings: readonly string[], last = '- Open the PR.') =>
+    headings
+      .map(
+        (heading, index) =>
+          `## ${heading}\n${index === headings.length - 1 ? last : `- ${heading}.`}`
+      )
+      .join('\n\n')
+  // A heading that only starts like the last one, before it.
+  const withMigration = (text: string, early: string) =>
+    text.replace(
+      '## Next step\n',
+      `## Next step for migration\n${early}\n\n## Next step\n`
+    )
+  const BODY = body(DE)
   // The shape of a compaction summary as the engine frames it (2.1.332).
   const SUMMARY = [
     'This session is being continued from a previous conversation that ran out of context.',
     '',
     'Summary:',
-    '## Ziel',
-    'Ship baton.',
-    '',
-    '## Verifiziert (mit Nachweis)',
-    '- Tests pass (pnpm test:unit:ci).',
-    '',
-    '## Nächster Schritt',
-    '- Open the PR.',
+    BODY,
     '',
     'If you need specific details from before compaction, read the full transcript at: /x.jsonl',
     'Continue the conversation from where it left off without asking the user any further questions.',
   ].join('\n')
 
   it('keeps baton’s sections, not the engine’s frame', () => {
-    expect(handoff.extract(SUMMARY, 'de')).toBe(
-      '## Ziel\nShip baton.\n\n## Verifiziert (mit Nachweis)\n- Tests pass (pnpm test:unit:ci).\n\n## Nächster Schritt\n- Open the PR.'
-    )
+    expect(handoff.extract(SUMMARY, 'de')).toBe(BODY)
   })
 
   it('keeps nothing of a text without the sections', () => {
@@ -78,57 +87,37 @@ describe('handoff.extract', () => {
     expect(handoff.extract(unended, 'de')).toBeUndefined()
   })
 
+  it('keeps nothing of a handoff with a section missing', () => {
+    const missing = `${body(DE.filter(heading => heading !== 'Offene Fragen'))}\n\n<!-- end of baton handoff -->`
+
+    expect(handoff.extract(missing, 'de')).toBeUndefined()
+  })
+
   it('keeps a next step of several paragraphs up to the end marker', () => {
+    const sections = withMigration(
+      body(
+        EN,
+        'Run the release dry run:\n\n    pnpm exec multi-semantic-release --dry-run'
+      ),
+      'Not the last section.'
+    )
     const marked = [
       'Summary:',
-      '## Goal',
-      'Ship baton.',
-      '',
-      '## Next step for migration',
-      'Not the last section.',
-      '',
-      '## Next step',
-      'Run the release dry run:',
-      '',
-      '    pnpm exec multi-semantic-release --dry-run',
+      sections,
       '',
       '<!-- end of baton handoff -->',
       '',
       'Continue the conversation without asking the user any further questions.',
     ].join('\n')
 
-    expect(handoff.extract(marked, 'en')).toBe(
-      [
-        '## Goal',
-        'Ship baton.',
-        '',
-        '## Next step for migration',
-        'Not the last section.',
-        '',
-        '## Next step',
-        'Run the release dry run:',
-        '',
-        '    pnpm exec multi-semantic-release --dry-run',
-      ].join('\n')
-    )
+    expect(handoff.extract(marked, 'en')).toBe(sections)
   })
 
   it('matches a heading only as a whole line', () => {
-    const text = [
-      '## Goal',
-      'Ship.',
-      '',
-      '## Next step for migration',
-      'Early.',
-      '',
-      '## Next step',
-      'The real one.',
-      '',
-      'Engine footer.',
-    ].join('\n')
+    const sections = withMigration(body(EN, 'The real one.'), 'Early.')
 
-    expect(handoff.extract(text, 'en')).toBe(
-      '## Goal\nShip.\n\n## Next step for migration\nEarly.\n\n## Next step\nThe real one.'
+    expect(handoff.extract(`${sections}\n\nEngine footer.`, 'en')).toBe(
+      sections
     )
   })
 })

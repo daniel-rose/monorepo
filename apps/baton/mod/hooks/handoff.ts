@@ -50,9 +50,10 @@ const isHeading = (line: string, heading: string): boolean =>
 // as to go on without asking, which `/baton resume` must not hand on):
 // from the first heading to the end marker the summarizer is asked for.
 // Without the marker, the last section ends at its first blank line after
-// content. Undefined for a text without the first heading, or with it but
-// with no end (no marker, no last heading): where baton's sections cannot
-// be told from the engine's frame, nothing is kept.
+// content. Undefined for a text without the first heading, with it but
+// with no end (no marker, no last heading), or without one of the seven
+// headings: where baton's sections cannot be told from the engine's frame,
+// or a fragment would replace a whole handoff, nothing is kept.
 const extract = (text: string, language: Language): string | undefined => {
   const { headings } = TEXT[language]
   const lines = text.split(/\r?\n/)
@@ -61,15 +62,21 @@ const extract = (text: string, language: Language): string | undefined => {
   const marker = lines.findIndex(
     (line, index) => index > start && line.trim() === PROMPTS.handoffEnd
   )
-  if (marker >= 0) return lines.slice(start, marker).join('\n').trim()
-  const last = lines.findIndex(
-    (line, index) => index > start && isHeading(line, headings.next)
+  let end = marker
+  if (end < 0) {
+    const last = lines.findIndex(
+      (line, index) => index > start && isHeading(line, headings.next)
+    )
+    if (last < 0) return undefined
+    end = last + 1
+    while (end < lines.length && lines[end]?.trim() === '') end += 1
+    while (end < lines.length && lines[end]?.trim() !== '') end += 1
+  }
+  const kept = lines.slice(start, end)
+  const isWhole = SECTIONS.every(section =>
+    kept.some(line => isHeading(line, headings[section]))
   )
-  if (last < 0) return undefined
-  let end = last + 1
-  while (end < lines.length && lines[end]?.trim() === '') end += 1
-  while (end < lines.length && lines[end]?.trim() !== '') end += 1
-  return lines.slice(start, end).join('\n').trim()
+  return isWhole ? kept.join('\n').trim() : undefined
 }
 
 // Whether the summarizer closed the handoff with the end marker.

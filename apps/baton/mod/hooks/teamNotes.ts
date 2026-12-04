@@ -6,16 +6,37 @@ import normalizeText from './normalizeText'
 // requests collide; the team removes a note by deleting its file.
 
 const ITEM = /^[-*]\s+(.+)$/
+// The opening or closing line of a fenced code block: three or more
+// backticks or tildes (CommonMark), an info string after an opening one.
+const FENCE = /^(`{3,}|~{3,})/
 const SLUG_MAX = 40
 
 // The items of one team notes file, a Markdown list (`- …`); every other
 // line (a heading, a paragraph) is the team's and not read. A file may hold
-// several items, written by hand.
-const parse = (markdown: string): string[] =>
-  markdown
-    .split(/\r?\n/)
-    .map(line => ITEM.exec(line.trim())?.[1]?.trim())
-    .filter((item): item is string => item !== undefined && item !== '')
+// several items, written by hand. A fenced code block (``` or ~~~) is an
+// example, literal text in Markdown: nothing in it is an item.
+const parse = (markdown: string): string[] => {
+  const items: string[] = []
+  let fence: string | undefined
+  for (const line of markdown.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    const opening = FENCE.exec(trimmed)?.[1]
+    if (fence === undefined && opening !== undefined) {
+      fence = opening
+    } else if (fence !== undefined) {
+      const closes =
+        opening !== undefined &&
+        opening[0] === fence[0] &&
+        opening.length >= fence.length &&
+        trimmed === opening
+      if (closes) fence = undefined
+    } else {
+      const item = ITEM.exec(trimmed)?.[1]?.trim()
+      if (item !== undefined && item !== '') items.push(item)
+    }
+  }
+  return items
+}
 
 const isNoteFile = (name: string): boolean =>
   name.toLowerCase().endsWith('.md') && !name.startsWith('.')

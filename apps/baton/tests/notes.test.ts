@@ -365,7 +365,22 @@ describe('frame.contextBlock', () => {
     const teamPart = block.slice(block.indexOf('- Team rule 0'))
 
     expect(teamPart.length).toBeLessThan(8_200)
-    expect(block).toMatch(/\(\d+ more in docs\/n\.md, not shown\)$/)
+    expect(block).toMatch(/\(more in docs\/n\.md, not shown\)$/)
+  })
+
+  it('cuts the personal notes at 8,000 characters, whole notes only', () => {
+    const active = noteLog.replay(
+      Array.from({ length: 60 }, (_, index) =>
+        add(stored(index + 1), `Note ${index} ${'x'.repeat(180)}`)
+      )
+    )
+    const block = frame.contextBlock({ active, team: [], teamPath: 'x' }) ?? ''
+    const personal = block.slice(block.indexOf('- [#'))
+
+    expect(personal.length).toBeLessThan(8_100)
+    expect(personal).toMatch(
+      /\n- \[#[a-z0-9]+-\d+\] Note \d+ x+\n\(\d+ more, not shown\)$/
+    )
   })
 })
 

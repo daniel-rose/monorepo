@@ -8,8 +8,12 @@ const LIMITS = {
   openSuggestionsMax: 20,
   // The typed messages kept for the next suggestion run.
   typedMaxChars: 40_000,
-  // The share of the team notes file injected into the context.
+  // The share of the team notes injected into the context, and of the
+  // personal notes: a repository that brings many along fills no more.
   teamNotesMaxChars: 8_000,
+  personalNotesMaxChars: 8_000,
+  // A team notes file larger than this is not read: one note is a line.
+  teamFileMaxBytes: 64_000,
   // A handoff younger than this is announced at the session's start.
   handoffFreshMs: 7 * 24 * 60 * 60 * 1000,
   // Typed messages between two compactions baton starts itself.

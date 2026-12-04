@@ -5,26 +5,33 @@ import type { Delta, Note } from './types'
 const item = (note: Pick<Note, 'id' | 'text'>): string =>
   `- [#${note.id}] ${note.text}`
 
-// The team items that fit into LIMITS.teamNotesMaxChars, whole ones only,
-// and a line naming how many were left out.
-const teamLines = (team: readonly string[], path: string): string[] => {
-  const lines: string[] = []
+// The characters a team item takes in the block, its line and line break.
+const teamLineSize = (text: string): number => `- ${text}`.length + 1
+
+// The lines that fit into `maxChars` with their line breaks, whole ones
+// only, and then the line `cut` makes of how many were left out.
+const fit = (
+  lines: readonly string[],
+  maxChars: number,
+  cut: (count: number) => string
+): string[] => {
+  const kept: string[] = []
   let used = 0
-  for (const entry of team) {
-    const line = `- ${entry}`
-    if (used + line.length + 1 > LIMITS.teamNotesMaxChars) {
-      lines.push(PROMPTS.teamCut(team.length - lines.length, path))
-      break
+  for (const line of lines) {
+    if (used + line.length + 1 > maxChars) {
+      return [...kept, cut(lines.length - kept.length)]
     }
-    lines.push(line)
+    kept.push(line)
     used += line.length + 1
   }
-  return lines
+  return kept
 }
 
 // The `baton` context block: active personal notes and the team notes,
-// framed as reference below the person. Undefined when there is nothing to
-// say. Suggestions never reach it.
+// framed as reference below the person, each within its share
+// (LIMITS.personalNotesMaxChars, LIMITS.teamNotesMaxChars). The team items
+// may stop where their reader stopped: past the share, nothing more is
+// read. Undefined when there is nothing to say. Suggestions never reach it.
 const contextBlock = (input: {
   active: readonly Note[]
   team: readonly string[]
@@ -38,14 +45,22 @@ const contextBlock = (input: {
       PROMPTS.personalHeading,
       // The whole id, as the changes for the model name it: a label can
       // grow once another note shares its start.
-      ...input.active.map(item)
+      ...fit(
+        input.active.map(item),
+        LIMITS.personalNotesMaxChars,
+        PROMPTS.personalCut
+      )
     )
   }
   if (input.team.length > 0) {
     parts.push(
       '',
       PROMPTS.teamHeading(input.teamPath),
-      ...teamLines(input.team, input.teamPath)
+      ...fit(
+        input.team.map(entry => `- ${entry}`),
+        LIMITS.teamNotesMaxChars,
+        () => PROMPTS.teamCut(input.teamPath)
+      )
     )
   }
   return parts.join('\n')
@@ -65,6 +80,6 @@ const deltas = (changes: readonly Delta[]): string | undefined => {
   return parts.join('\n')
 }
 
-const frame = { contextBlock, deltas }
+const frame = { contextBlock, deltas, teamLineSize }
 
 export default frame

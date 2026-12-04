@@ -284,6 +284,50 @@ test('reads a change file once while it stays as it is', async ($, on) => {
   expect(reads).toHaveLength(first)
 })
 
+test('injects the personal notes within their share', async ($, on) => {
+  const many = Array.from({ length: 60 }, (_, index) => ({
+    id: otherId(index + 1),
+    text: `Note ${index + 1}: ${'x'.repeat(180)}`,
+    status: 'active' as const,
+  }))
+  setUp(on, { files: seedNotes(many) })
+  await start($)
+
+  const block = (await context($)) ?? ''
+  expect(block).toContain('Note 1: ')
+  expect(block).not.toContain('Note 60: ')
+  expect(block).toMatch(/\(\d+ more, not shown\)/)
+  expect(block.length).toBeLessThan(9_000)
+})
+
+test('reads the team notes only as far as the context takes them', async ($, on) => {
+  const reads: string[] = []
+  const files = Object.fromEntries(
+    Array.from({ length: 100 }, (_, index) => [
+      `${teamDir()}/${String(index).padStart(3, '0')}.md`,
+      `- Team note ${index}: ${'y'.repeat(180)}\n`,
+    ])
+  )
+  setUp(on, {
+    files: {
+      ...files,
+      // Sorts first, and is too large to read at all.
+      [`${teamDir()}/000-big.md`]: `- Huge.\n${'z'.repeat(70_000)}\n`,
+    },
+    onRead: path => {
+      if (path.startsWith(`${teamDir()}/`)) reads.push(path)
+    },
+  })
+  await start($)
+  reads.length = 0
+
+  const block = (await context($)) ?? ''
+  expect(block).toContain('Team note 0: ')
+  expect(block).toContain('(more in docs/baton, not shown)')
+  expect(block).not.toContain('Huge.')
+  expect(reads.length).toBeLessThan(50)
+})
+
 test('asks nothing while 20 suggestions are open', EVERY_TWO, async ($, on) => {
   const open = Array.from({ length: 20 }, (_, index) => ({
     id: otherId(index + 1),

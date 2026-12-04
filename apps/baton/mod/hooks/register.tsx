@@ -396,31 +396,53 @@ const writeEvent = async (
   throw new Error('no free name for a note change')
 }
 
+// Whether a team notes file is small enough to read: one note is a line.
+const isReadableSize = ($: $, name: string, size: number): boolean => {
+  if (size <= LIMITS.teamFileMaxBytes) return true
+  $.ui.log(`baton: left out ${name}, over ${LIMITS.teamFileMaxBytes} bytes`, {
+    to: 'debug',
+  })
+  return false
+}
+
 // The team notes: every list item of the Markdown files in the team folder,
 // in the order of their names, without those that hold a credential. A
 // file in place of the folder is read as one; a link out of the repository
-// is not read.
-const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
+// is not read, nor a file over LIMITS.teamFileMaxBytes. With `budget`, the
+// reading stops once the items fill it (frame.teamLineSize): the context
+// takes no more, and a long folder is not read whole for every prompt.
+const loadTeam = async (
+  $: $,
+  ctx: Ctx,
+  at: Place,
+  budget = Number.POSITIVE_INFINITY
+): Promise<string[]> => {
   const segments = paths.relative(ctx.options.teamNotesPath)
   if (!Array.isArray(segments)) return []
   const path = await place($, at.root, segments)
   if (path === undefined || !(await $.fs.exists(path))) return []
   const stat = await $.fs.stat(path)
   if (stat.kind === 'file') {
-    return withoutSecrets($, teamNotes.parse(await $.fs.read(path)))
+    if (!isReadableSize($, ctx.options.teamNotesPath, stat.size)) return []
+    return withoutSecrets($, teamNotes.parse(await $.fs.read(path)), budget)
   }
-  const names = (await $.fs.list(path))
+  const entries = (await $.fs.list(path))
     .filter(entry => entry.kind === 'file' && teamNotes.isNoteFile(entry.name))
-    .map(entry => entry.name)
-    .sort()
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   const items: string[] = []
-  for (const name of names) {
-    const raw = await readBelow($, at.root, [...segments, name]).catch(
+  let used = 0
+  for (const entry of entries) {
+    if (used > budget) break
+    if (!isReadableSize($, entry.name, entry.size)) continue
+    const raw = await readBelow($, at.root, [...segments, entry.name]).catch(
       () => undefined
     )
-    if (raw !== undefined) items.push(...teamNotes.parse(raw))
+    if (raw === undefined) continue
+    const clean = await withoutSecrets($, teamNotes.parse(raw), budget - used)
+    items.push(...clean)
+    used += clean.reduce((sum, item) => sum + frame.teamLineSize(item), 0)
   }
-  return withoutSecrets($, items)
+  return items
 }
 
 // Whether the engine's own masking finds a credential the patterns missed.
@@ -428,19 +450,24 @@ const isMasked = async ($: $, words: string): Promise<boolean> =>
   (await $.session.redact(words)) !== words
 
 // The team's items but those with a credential: a token checked in with a
-// note reaches the model no more than one typed into `remember` does.
+// note reaches the model no more than one typed into `remember` does. Once
+// the items kept pass `budget`, the rest is not checked.
 const withoutSecrets = async (
   $: $,
-  items: readonly string[]
+  items: readonly string[],
+  budget = Number.POSITIVE_INFINITY
 ): Promise<string[]> => {
   const clean: string[] = []
+  let used = 0
   for (const item of items) {
+    if (used > budget) break
     if (hasSecret(item) || (await isMasked($, item))) {
       $.ui.log('baton: left out a team note with a credential', {
         to: 'debug',
       })
     } else {
       clean.push(item)
+      used += frame.teamLineSize(item)
     }
   }
   return clean
@@ -675,7 +702,7 @@ const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
   const book = await loadNotes($, at)
   return frame.contextBlock({
     active: book.unreadable > 0 ? [] : noteLog.withStatus(book.notes, 'active'),
-    team: await loadTeam($, ctx, at),
+    team: await loadTeam($, ctx, at, LIMITS.teamNotesMaxChars),
     teamPath: ctx.options.teamNotesPath,
   })
 }

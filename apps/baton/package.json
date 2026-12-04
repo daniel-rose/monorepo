@@ -1,0 +1,52 @@
+{
+  "name": "@daniel-rose/baton",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Claude Code mod: structured handoffs over the built-in compaction and a project memory that learns only from typed messages, with deterministic approval.",
+  "license": "MIT",
+  "author": "Daniel Rose",
+  "keywords": [
+    "claude-code",
+    "claude",
+    "plugin",
+    "mod",
+    "handoff",
+    "memory"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test:unit": "vitest",
+    "test:unit:ci": "vitest run --coverage --outputFile=coverage/junit.xml --reporter=junit"
+  },
+  "devDependencies": {
+    "@daniel-rose/eslint-config": "^5.3.1",
+    "@daniel-rose/prettier-config": "^2.0.0",
+    "@daniel-rose/semantic-release-claude-plugin": "^1.0.1",
+    "@daniel-rose/semantic-release-config": "^2.1.0",
+    "@secretlint/core": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "semantic-release": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daniel-rose/monorepo.git",
+    "directory": "apps/baton"
+  },
+  "bugs": {
+    "url": "https://github.com/daniel-rose/monorepo/issues"
+  },
+  "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/baton"
+}

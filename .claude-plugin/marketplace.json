@@ -19,6 +19,11 @@
       "name": "usagemeter",
       "source": "./apps/usagemeter/mod",
       "description": "Shows the account's rate-limit windows in the status line: how much of each is used and when it resets."
+    },
+    {
+      "name": "baton",
+      "source": "./apps/baton/mod",
+      "description": "Structured handoffs over the built-in compaction, and project notes from what you type; a note the model suggests counts only once you approve it."
     }
   ]
 }

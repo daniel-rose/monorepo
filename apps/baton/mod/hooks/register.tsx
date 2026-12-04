@@ -699,6 +699,21 @@ const listAll = async ($: $, ctx: Ctx): Promise<string> => {
   return listNotes((await loadNotes($, at)).notes, ctx.options.language)
 }
 
+// What a source of the context gives, or nothing where it fails: the other
+// source still goes out, and the failure goes to the debug log only, not
+// to a toast on every prompt.
+const orNone = async <T,>(
+  $: $,
+  what: string,
+  load: Promise<T[]>
+): Promise<T[]> =>
+  load.catch((error: unknown) => {
+    $.ui.log(`baton: ${what} left out of the context: ${String(error)}`, {
+      to: 'debug',
+    })
+    return []
+  })
+
 // The `baton` context block, or undefined with nothing to say.
 const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
   const at = await locate($)
@@ -706,10 +721,20 @@ const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
   // With a change file unread, a note it dropped would read as active: the
   // model gets no personal note until the log reads whole again. The panel
   // and `remember list` still show what can be read.
-  const book = await loadNotes($, at)
+  const active = await orNone(
+    $,
+    'the personal notes',
+    loadNotes($, at).then(book =>
+      book.unreadable > 0 ? [] : noteLog.withStatus(book.notes, 'active')
+    )
+  )
   return frame.contextBlock({
-    active: book.unreadable > 0 ? [] : noteLog.withStatus(book.notes, 'active'),
-    team: await loadTeam($, ctx, at, LIMITS.teamNotesMaxChars),
+    active,
+    team: await orNone(
+      $,
+      'the team notes',
+      loadTeam($, ctx, at, LIMITS.teamNotesMaxChars)
+    ),
     teamPath: ctx.options.teamNotesPath,
   })
 }

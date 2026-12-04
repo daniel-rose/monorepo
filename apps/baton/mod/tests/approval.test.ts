@@ -252,6 +252,17 @@ test('keeps the notes out of the context while a change file is a link', async (
   expect(disk.logs.join('\n')).toContain('is no regular file')
 })
 
+test('keeps the team notes in the context when the personal notes fail', async ($, on) => {
+  setUp(on, {
+    files: { [`${teamDir()}/merges.md`]: '- Squash merges only.\n' },
+    // .baton/notes a link: baton refuses to read the personal notes.
+    links: { [notesDir()]: `${batonEngine.root}/elsewhere` },
+  })
+  await start($)
+
+  expect(await context($)).toContain('- Squash merges only.')
+})
+
 test('leaves out a change file under a note id baton never makes', async ($, on) => {
   // A file the repository brought along, under a name of baton's form,
   // adds a note whose whole id is the label of the person's note.

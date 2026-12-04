@@ -6,6 +6,9 @@
   "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/baton",
   "license": "MIT",
   "types": "./types/index.d.ts",
+  "network": {
+    "hosts": []
+  },
   "userConfig": {
     "language": {
       "type": "string",

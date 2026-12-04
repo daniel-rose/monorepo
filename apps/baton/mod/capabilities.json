@@ -1,0 +1,38 @@
+{
+  "hooks": [
+    "command.run",
+    "prompt.context",
+    "prompt.submit",
+    "session.compact",
+    "session.end",
+    "session.start",
+    "turn.complete",
+    "ui.render"
+  ],
+  "calls": [
+    "clock.after",
+    "clock.now",
+    "command.register",
+    "fs.exists",
+    "fs.list",
+    "fs.read",
+    "fs.stat",
+    "fs.write",
+    "model.complete",
+    "model.fork",
+    "prompt.fill",
+    "session.compact",
+    "session.redact",
+    "session.root",
+    "session.usage",
+    "state.get",
+    "state.set",
+    "ui.log",
+    "ui.open",
+    "ui.resolve",
+    "ui.toast",
+    "vcs.detect"
+  ],
+  "envReads": [],
+  "hosts": { "named": [], "unread": [] }
+}

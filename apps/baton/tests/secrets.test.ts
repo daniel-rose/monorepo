@@ -1,5 +1,6 @@
 import { lintSource } from '@secretlint/core'
-import { creator } from '@secretlint/secretlint-rule-preset-recommend'
+// secretlint 14 builds the recommended preset into its core.
+import { presetRecommend } from '@secretlint/core/builtin'
 import { describe, expect, it } from 'vitest'
 
 import hasSecret from '../mod/hooks/hasSecret'
@@ -140,7 +141,11 @@ const secretlintRules = async (
     options: {
       config: {
         rules: [
-          { id: `${PREFIX}preset-recommend`, rule: creator, options: {} },
+          {
+            id: `${PREFIX}preset-recommend`,
+            rule: presetRecommend,
+            options: {},
+          },
         ],
       },
       maskSecrets: true,
@@ -156,7 +161,7 @@ describe('SECRETS', () => {
       ...SECRETS.patterns.map(({ rule }) => rule),
       ...Object.keys(SECRETS.skippedRules),
     ])
-    const presetRules = creator.rules.map(rule =>
+    const presetRules = presetRecommend.rules.map(rule =>
       rule.meta.id.replace(PREFIX, '')
     )
 

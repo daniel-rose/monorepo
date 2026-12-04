@@ -2,3 +2,4 @@ node_modules
 coverage
 # Written by Claude Code when it loads the mod; extends its local types.
 mod/tsconfig.json
+mod/.claude-plugin/types

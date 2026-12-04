@@ -1,7 +1,8 @@
 import type { SecretPattern } from './types'
 
 // Credential patterns a note and its quote are checked against, one or more
-// per rule of @secretlint/secretlint-rule-preset-recommend (`rule` is the
+// per rule of secretlint's recommended preset (`presetRecommend` of
+// `@secretlint/core/builtin` since secretlint 14; `rule` is the
 // rule's id without `@secretlint/secretlint-rule-`). The mod has no runtime
 // dependencies, so it cannot run secretlint itself; tests/secrets.test.ts
 // fails when the preset gains a rule this list neither covers nor skips, and

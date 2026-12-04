@@ -46,6 +46,10 @@ type SetUp = {
   onRead?: (path: string, files: Map<string, string>) => void
   // A write the file system refuses.
   isWriteRefused?: (path: string) => boolean
+  // A read the file system refuses (the file exists).
+  isReadRefused?: (path: string) => boolean
+  // The main checkout `vcs.detect` names is not there.
+  isMainRootMissing?: boolean
 }
 
 const resolve = (disk: Disk, path: string): string => {
@@ -80,7 +84,9 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     links: new Map(Object.entries(given.links ?? {})),
     dirs: new Set([
       ...withParents(ROOT),
-      ...withParents(given.mainRoot ?? ROOT),
+      ...(given.isMainRootMissing === true
+        ? []
+        : withParents(given.mainRoot ?? ROOT)),
     ]),
     toasts: [],
     logs: [],
@@ -164,6 +170,9 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
   })
   on('fs.read', (_, e) => {
     given.onRead?.(resolve(disk, e.path), disk.files)
+    if (given.isReadRefused?.(resolve(disk, e.path)) === true) {
+      return { deny: `EACCES: ${e.path}` }
+    }
     const text = disk.files.get(resolve(disk, e.path))
     return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text }
   })
@@ -204,7 +213,15 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
       ...(e.agentId === undefined ? {} : { agentId: e.agentId }),
     })
     return {
-      messages: [{ role: 'user', text: '## Ziel\nShip baton.', toolUses: [] }],
+      // As the summarizer is asked to: the sections, then the end marker,
+      // then the engine's own frame.
+      messages: [
+        {
+          role: 'user',
+          text: '## Ziel\nShip baton.\n\n<!-- end of baton handoff -->\n\nContinue without asking.',
+          toolUses: [],
+        },
+      ],
     }
   })
   return disk

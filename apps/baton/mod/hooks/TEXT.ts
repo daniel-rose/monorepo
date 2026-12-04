@@ -67,6 +67,8 @@ const de = {
     'not-suggested': (id: number) => `#${id} ist kein offener Vorschlag.`,
     'not-active': (id: number) =>
       `#${id} ist ein Vorschlag: erst übernehmen, dann ins Team.`,
+    'ids-exhausted': () =>
+      'Keine freie Notiz-ID mehr: .baton/notes.json prüfen.',
   },
   textProblems: {
     empty: 'Die Notiz ist leer.',
@@ -83,6 +85,8 @@ const de = {
   } satisfies Record<PathProblem, string>,
   ignoreCreated: (path: string) =>
     `${path} angelegt: der Ordner ignoriert sich selbst.`,
+  ignoreIneffective: (path: string) =>
+    `baton: ${path} enthält keine Zeile „*“; baton speichert dort nichts, bis sie wieder da ist.`,
   listEmpty: 'Keine Notizen und keine Vorschläge.',
   listActive: 'Aktiv:',
   listSuggested: 'Vorschläge:',
@@ -163,6 +167,7 @@ const en: typeof de = {
     'not-suggested': (id: number) => `#${id} is no open suggestion.`,
     'not-active': (id: number) =>
       `#${id} is a suggestion: approve it first, then move it.`,
+    'ids-exhausted': () => 'No note id left: check .baton/notes.json.',
   },
   textProblems: {
     empty: 'The note is empty.',
@@ -179,6 +184,8 @@ const en: typeof de = {
   },
   ignoreCreated: (path: string) =>
     `Created ${path}: the folder ignores itself.`,
+  ignoreIneffective: (path: string) =>
+    `baton: ${path} has no line "*"; baton saves nothing there until it is back.`,
   listEmpty: 'No notes and no suggestions.',
   listActive: 'Active:',
   listSuggested: 'Suggestions:',

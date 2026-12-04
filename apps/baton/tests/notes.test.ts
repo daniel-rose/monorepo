@@ -10,25 +10,25 @@ import type { NotesFile } from '../mod/hooks/types'
 
 const AT = '2026-12-01T10:00:00.000Z'
 
-const seeded = (): NotesFile => {
-  let file = notesFile.empty()
-  file = notesFile.add(file, {
-    text: 'Use pnpm.',
-    origin: 'user',
-    createdAt: AT,
-  }).file
-  file = notesFile.add(file, {
-    text: 'Tests run headless.',
-    origin: 'suggested',
-    quote: 'die Tests laufen nur headless',
-    createdAt: AT,
-  }).file
-  return file
-}
-
 const changed = (change: ReturnType<typeof notesFile.approve>): NotesFile => {
   if ('error' in change) throw new Error(change.error)
   return change.file
+}
+
+const seeded = (): NotesFile => {
+  let file = notesFile.empty()
+  file = changed(
+    notesFile.add(file, { text: 'Use pnpm.', origin: 'user', createdAt: AT })
+  )
+  file = changed(
+    notesFile.add(file, {
+      text: 'Tests run headless.',
+      origin: 'suggested',
+      quote: 'die Tests laufen nur headless',
+      createdAt: AT,
+    })
+  )
+  return file
 }
 
 describe('notesFile', () => {
@@ -86,6 +86,15 @@ describe('notesFile', () => {
         text.replaceAll('NOTE1', note(1)).replaceAll('NOTE0', note(0))
       )
     ).toBeUndefined()
+  })
+
+  it('adds no note once the ids run out, and saves nothing unreadable', () => {
+    const last = { ...notesFile.empty(), nextId: Number.MAX_SAFE_INTEGER }
+
+    expect(notesFile.parse(notesFile.serialize(last))).toEqual(last)
+    expect(
+      notesFile.add(last, { text: 'One more.', origin: 'user', createdAt: AT })
+    ).toEqual({ error: 'ids-exhausted' })
   })
 
   it('knows a note by its words', () => {

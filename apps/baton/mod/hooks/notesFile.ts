@@ -78,10 +78,13 @@ const isKnown = (file: NotesFile, text: string): boolean => {
   return file.notes.some(note => normalizeText(note.text).toLowerCase() === key)
 }
 
+// Adds a note under the next id; none is left once `nextId` would pass the
+// largest safe integer, which `parse` would then refuse.
 const add = (
   file: NotesFile,
   input: { text: string; origin: NoteOrigin; quote?: string; createdAt: string }
-): { file: NotesFile; note: Note } => {
+): NoteChange => {
+  if (file.nextId >= Number.MAX_SAFE_INTEGER) return { error: 'ids-exhausted' }
   const note: Note = {
     id: file.nextId,
     text: normalizeText(input.text),

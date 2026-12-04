@@ -204,3 +204,56 @@ test('keeps nothing outside a repository', async ($, on) => {
   )
   expect(disk.files.size).toBe(0)
 })
+
+test('keeps no note in the worktree when the main checkout is gone', async ($, on) => {
+  const disk = setUp(on, { mainRoot: '/work/main', isMainRootMissing: true })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Gedächtnis aus: kein Repository. Die Übergabe-Struktur bleibt aktiv.'
+  )
+  expect(disk.files.has(notesPath())).toBe(false)
+})
+
+test('saves nothing to .baton/ when its ignore file ignores nothing', async ($, on) => {
+  const disk = setUp(on, { files: { [`${root}/.baton/.gitignore`]: '' } })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'baton: Fehler, Details im Debug-Log (claude --debug).'
+  )
+  expect(disk.files.has(notesPath())).toBe(false)
+  expect(disk.toasts).toContain(
+    'baton: .baton/.gitignore enthält keine Zeile „*“; baton speichert dort nichts, bis sie wieder da ist.'
+  )
+})
+
+test('keeps a team line another session added meanwhile', async ($, on) => {
+  const team = `${root}/docs/claude-notes.md`
+  let reads = 0
+  const disk = setUp(on, {
+    files: { [team]: '- One\n' },
+    onRead: (path, files) => {
+      if (path !== team) return
+      reads += 1
+      if (reads === 2) files.set(path, '- One\n- Two\n')
+    },
+  })
+  await withNote($)
+
+  await baton($, 'remember team 1')
+
+  expect(disk.files.get(team)).toBe('- One\n- Two\n- Squash merges only.\n')
+})
+
+test('answers the command when only the panel fails to redraw', async ($, on) => {
+  setUp(on, {
+    files: { [`${root}/.baton/handoff.md`]: 'Body.\n' },
+    isReadRefused: path => path === `${root}/.baton/handoff.md`,
+  })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Notiz #1 gespeichert.'
+  )
+})

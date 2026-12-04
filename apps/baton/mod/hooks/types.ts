@@ -35,7 +35,8 @@ export type NotesFile = {
   notes: Note[]
 }
 
-export type NoteError = 'not-found' | 'not-suggested' | 'not-active'
+export type NoteError =
+  'not-found' | 'not-suggested' | 'not-active' | 'ids-exhausted'
 
 export type NoteChange = { file: NotesFile; note: Note } | { error: NoteError }
 

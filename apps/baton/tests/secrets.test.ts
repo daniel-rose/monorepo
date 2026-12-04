@@ -10,13 +10,16 @@ const PREFIX = '@secretlint/secretlint-rule-'
 
 // Deterministic filler, so no sample is a run of one character (some rules
 // skip those) and none is a real credential. Every sample is put together at
-// run time: the repository holds no string a scanner would flag.
+// run time: the repository holds no string a scanner would flag. A 31-bit
+// linear congruential generator in 32-bit integer arithmetic (a plain
+// multiplication would pass 2^53 and lose the low bits); the character
+// comes from its high bits, the low ones repeat soon.
 const fill = (length: number, alphabet: string, seed: number): string => {
   let state = seed
   let out = ''
   for (let index = 0; index < length; index += 1) {
-    state = (state * 1103515245 + 12345) % 2147483648
-    out += alphabet[state % alphabet.length]
+    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff
+    out += alphabet[(state >>> 16) % alphabet.length]
   }
   return out
 }
@@ -169,10 +172,20 @@ describe('SECRETS', () => {
   })
 
   it.each(SAMPLES)('finds what secretlint finds ($rule)', async sample => {
+    const own = SECRETS.patterns.filter(({ rule }) => rule === sample.rule)
+
     expect(await secretlintRules(sample.text, sample.ext)).toContain(
       sample.rule
     )
+    // The rule's own pattern, not a looser one of another rule.
+    expect(own.some(({ pattern }) => pattern.test(sample.text))).toBe(true)
     expect(hasSecret(sample.text)).toBe(true)
+  })
+
+  it('varies its samples', () => {
+    const hex = fill(64, HEX, 27)
+
+    expect(new Set(hex).size).toBeGreaterThan(10)
   })
 
   it.each([

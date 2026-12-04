@@ -72,6 +72,12 @@ describe('handoff.extract', () => {
     expect(handoff.extract(SUMMARY, 'en')).toBe(SUMMARY)
   })
 
+  it('keeps nothing of a handoff that begins but never ends', () => {
+    const unended = SUMMARY.replace('## Nächster Schritt', 'Then:')
+
+    expect(handoff.extract(unended, 'de')).toBeUndefined()
+  })
+
   it('keeps a next step of several paragraphs up to the end marker', () => {
     const marked = [
       'Summary:',

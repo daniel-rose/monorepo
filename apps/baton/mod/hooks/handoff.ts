@@ -39,8 +39,10 @@ const isHeading = (line: string, heading: string): boolean =>
 // as to go on without asking, which `/baton resume` must not hand on):
 // from the first heading to the end marker the summarizer is asked for.
 // Without the marker, the last section ends at its first blank line after
-// content; without both headings, the text stays as it is.
-const extract = (text: string, language: Language): string => {
+// content. A text without the first heading stays as it is; one with it but
+// with no end (no marker, no last heading) is undefined: its end cannot be
+// told from the engine's frame, so it is not kept.
+const extract = (text: string, language: Language): string | undefined => {
   const { headings } = TEXT[language]
   const lines = text.split(/\r?\n/)
   const start = lines.findIndex(line => isHeading(line, headings.goal))
@@ -52,7 +54,7 @@ const extract = (text: string, language: Language): string => {
   const last = lines.findIndex(
     (line, index) => index > start && isHeading(line, headings.next)
   )
-  if (last < 0) return text.trim()
+  if (last < 0) return undefined
   let end = last + 1
   while (end < lines.length && lines[end]?.trim() === '') end += 1
   while (end < lines.length && lines[end]?.trim() !== '') end += 1

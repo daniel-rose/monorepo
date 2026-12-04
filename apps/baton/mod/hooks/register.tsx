@@ -5,6 +5,7 @@ import appendTyped from './appendTyped'
 import COMMAND from './COMMAND'
 import frame from './frame'
 import handoff from './handoff'
+import ignoresAll from './ignoresAll'
 import isTypedSubmission from './isTypedSubmission'
 import LIMITS from './LIMITS'
 import listNotes from './listNotes'
@@ -112,9 +113,11 @@ const locate = async ($: $): Promise<Place | undefined> => {
   if (copy === null) return undefined
   const root = await realPathOf($, copy.root)
   if (root === undefined) return undefined
-  const main =
-    copy.mainRoot === null ? root : await realPathOf($, copy.mainRoot)
-  return { root, main: main ?? root }
+  if (copy.mainRoot === null) return { root, main: root }
+  // A main checkout that does not resolve leaves memory off: falling back
+  // to the worktree would keep notes the main checkout never shows.
+  const main = await realPathOf($, copy.mainRoot)
+  return main === undefined ? undefined : { root, main }
 }
 
 // Whether `name` stands in the folder although it did not resolve: a link
@@ -193,6 +196,10 @@ const writeBaton = async (
   if (!(await $.fs.exists(ignorePath))) {
     await writeBelow($, base, ignore, STORAGE.ignoreText)
     $.ui.toast(ctx.text.ignoreCreated(ignore.join('/')))
+  } else if (!ignoresAll(await $.fs.read(ignorePath))) {
+    // An ignore file that no longer ignores the folder protects nothing.
+    $.ui.toast(ctx.text.ignoreIneffective(ignore.join('/')))
+    throw new Error(`${ignore.join('/')} has no line "*"`)
   }
   return writeBelow($, base, [STORAGE.dirName, fileName], content)
 }
@@ -312,13 +319,15 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   if (await isMasked($, words)) return ctx.text.textProblems.secret
   const createdAt = new Date(await $.clock.now()).toISOString()
   return changeNotes($, ctx, file => {
-    const { file: added, note } = notesFile.add(file, {
+    const added = notesFile.add(file, {
       text: words,
       origin: 'user',
       createdAt,
     })
+    if ('error' in added) return ctx.text.noteErrors[added.error](0)
+    const { note } = added
     return {
-      file: added,
+      file: added.file,
       deltas: [{ kind: 'added', id: note.id, text: note.text }],
       message: ctx.text.noteAdded(note.id),
     }
@@ -370,6 +379,31 @@ const placeTeam = async (
   return isInBaton ? ctx.text.teamInBaton : { path, segments }
 }
 
+// Appends a note to the team notes file and answers the line, or undefined
+// when other sessions kept changing the file. As with the personal notes,
+// the file is read again right before the write and the append made again
+// on what another session wrote in between. A note the file holds already
+// is not added twice.
+const appendTeam = async (
+  $: $,
+  root: string,
+  segments: readonly string[],
+  text: string
+): Promise<string | undefined> => {
+  for (let attempt = 0; attempt < LIMITS.notesWriteAttempts; attempt += 1) {
+    const before = await readBelow($, root, segments)
+    const appended = teamNotes.append(before, text)
+    const isThere =
+      before !== undefined &&
+      teamNotes.parse(before).includes(normalizeText(text))
+    if (isThere) return appended.line
+    if ((await readBelow($, root, segments)) !== before) continue
+    await writeBelow($, root, segments, appended.content)
+    return appended.line
+  }
+  return undefined
+}
+
 // Moves an active note into the team notes file, which is written first: a
 // failed write leaves the note where it was. A note the team file holds
 // already is not added again, so a move whose second half failed finishes
@@ -383,19 +417,15 @@ const toTeam = async ($: $, ctx: Ctx, id: number): Promise<string> => {
   if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
   const taken = notesFile.take(file, id)
   if ('error' in taken) return ctx.text.noteErrors[taken.error](id)
-  const before = await readBelow($, at.root, team.segments)
-  const appended = teamNotes.append(before, taken.note.text)
-  const isThere =
-    before !== undefined &&
-    teamNotes.parse(before).includes(normalizeText(taken.note.text))
-  if (!isThere) await writeBelow($, at.root, team.segments, appended.content)
+  const line = await appendTeam($, at.root, team.segments, taken.note.text)
+  if (line === undefined) return ctx.text.notesBusy
   return changeNotes($, ctx, latest => {
     const change = notesFile.take(latest, id)
     if ('error' in change) return ctx.text.noteErrors[change.error](id)
     return {
       file: change.file,
       deltas: [],
-      message: ctx.text.noteMoved(ctx.options.teamNotesPath, appended.line),
+      message: ctx.text.noteMoved(ctx.options.teamNotesPath, line),
     }
   })
 }
@@ -428,7 +458,16 @@ const saveHandoff = async (
   ctx: Ctx,
   body: string
 ): Promise<string | undefined> => {
-  if (body.trim() === '') return undefined
+  const sections = handoff.extract(body, ctx.options.language)
+  if (sections === undefined) {
+    // Begun but not ended: the earlier handoff stays rather than one that
+    // carries the engine's frame.
+    $.ui.log('baton: the handoff has no end; the last one stays', {
+      to: 'debug',
+    })
+    return undefined
+  }
+  if (sections === '') return undefined
   const at = await locate($)
   if (at === undefined) return undefined
   return writeBaton(
@@ -436,10 +475,7 @@ const saveHandoff = async (
     ctx,
     at.root,
     STORAGE.handoffFileName,
-    handoff.document(
-      handoff.extract(body, ctx.options.language),
-      await $.clock.now()
-    )
+    handoff.document(sections, await $.clock.now())
   )
 }
 
@@ -543,8 +579,11 @@ const unmasked = async (
 const keepSuggestions = async (
   $: $,
   ctx: Ctx,
-  accepted: readonly Candidate[]
+  accepted: readonly Candidate[],
+  token: string
 ): Promise<void> => {
+  // A run that `/clear` left behind keeps nothing.
+  if ((await read($, session)).suggestRun !== token) return
   const createdAt = new Date(await $.clock.now()).toISOString()
   let saved = 0
   const answer = await changeNotes($, ctx, file => {
@@ -554,12 +593,14 @@ const keepSuggestions = async (
       const open = notesFile.withStatus(latest, 'suggested').length
       if (open >= LIMITS.openSuggestionsMax) break
       if (notesFile.isKnown(latest, words)) continue
-      latest = notesFile.add(latest, {
+      const added = notesFile.add(latest, {
         text: words,
         quote,
         origin: 'suggested',
         createdAt,
-      }).file
+      })
+      if ('error' in added) break
+      latest = added.file
       count += 1
     }
     saved = count
@@ -620,7 +661,7 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
       `baton: ${accepted.length} suggested; refused ${JSON.stringify({ ...rejected, malformed, masked })}`,
       { to: 'debug' }
     )
-    if (accepted.length > 0) await keepSuggestions($, ctx, accepted)
+    if (accepted.length > 0) await keepSuggestions($, ctx, accepted, token)
   } finally {
     // The messages this run read are done with, whatever came of it.
     await update($, session, value =>
@@ -839,15 +880,22 @@ const register: Register = (on, rawOptions) => {
     return next(e)
   })
 
+  // The command's answer stands even when only the panel fails to redraw:
+  // a retry after a false "failed" would add a note twice.
   on('command.run', { command: COMMAND.name }, async ($, e) => {
+    let answer: string
     try {
-      const answer = await run($, ctx, parseCommand(e.args))
-      await refresh($, ctx, answer)
-      return { text: answer }
+      answer = await run($, ctx, parseCommand(e.args))
     } catch (error) {
       report($, ctx, error)
       return { text: ctx.text.failed }
     }
+    try {
+      await refresh($, ctx, answer)
+    } catch (error) {
+      report($, ctx, error)
+    }
+    return { text: answer }
   })
 
   // The panel: the context's fill, the last handoff, the open suggestions

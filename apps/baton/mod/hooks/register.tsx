@@ -175,18 +175,24 @@ const readBelow = async (
   return $.fs.read(path)
 }
 
+// Whether a write is still wanted, asked right before it lands: a run that
+// `/clear` left behind writes nothing.
+type Guard = () => Promise<boolean>
+
 // Writes below `base` once the resolved target passed `place`; anything
-// else is refused with an error.
+// else is refused with an error. Undefined when `guard` no longer wants it.
 const writeBelow = async (
   $: $,
   base: string,
   segments: readonly string[],
-  content: string
-): Promise<string> => {
+  content: string,
+  guard?: Guard
+): Promise<string | undefined> => {
   const path = await place($, base, segments)
   if (path === undefined) {
     throw new Error(`refused to write ${segments.join('/')}`)
   }
+  if (guard !== undefined && !(await guard())) return undefined
   await $.fs.write(path, content)
   return path
 }
@@ -199,8 +205,9 @@ const writeBaton = async (
   ctx: Ctx,
   base: string,
   inBaton: readonly string[],
-  content: string
-): Promise<string> => {
+  content: string,
+  guard?: Guard
+): Promise<string | undefined> => {
   const ignore = [STORAGE.dirName, STORAGE.ignoreFileName]
   const ignorePath = await place($, base, ignore)
   if (ignorePath === undefined) {
@@ -214,7 +221,7 @@ const writeBaton = async (
     $.ui.toast(ctx.text.ignoreIneffective(ignore.join('/')))
     throw new Error(`${ignore.join('/')} does not end in the rule "*"`)
   }
-  return writeBelow($, base, [STORAGE.dirName, ...inBaton], content)
+  return writeBelow($, base, [STORAGE.dirName, ...inBaton], content, guard)
 }
 
 // --- Notes --------------------------------------------------------------
@@ -321,26 +328,29 @@ const allocate = async (
 
 // Adds one change to the log as a file of its own: a new name each time,
 // never one that exists, so no change of another session is overwritten.
+// Answers whether it wrote: not when `guard` no longer wants it.
 const writeEvent = async (
   $: $,
   ctx: Ctx,
   at: Place,
   book: NoteBook,
-  event: NoteEvent
-): Promise<void> => {
+  event: NoteEvent,
+  guard?: Guard
+): Promise<boolean> => {
   for (let attempt = 0; attempt < LIMITS.eventNameAttempts; attempt += 1) {
     const { writer, number } = await allocate($, book, 'event')
     const name = noteLog.fileName(await $.clock.now(), writer, number)
     const path = await place($, at.main, [...NOTES_DIR, name])
     if (path !== undefined && (await $.fs.exists(path))) continue
-    await writeBaton(
+    const written = await writeBaton(
       $,
       ctx,
       at.main,
       [STORAGE.notesDirName, name],
-      noteLog.serialize(event)
+      noteLog.serialize(event),
+      guard
     )
-    return
+    return written !== undefined
   }
   throw new Error('no free name for a note change')
 }
@@ -771,28 +781,40 @@ const keepSuggestions = async (
   token: string
 ): Promise<number> => {
   const createdAt = await isoNow($)
+  // Asked again right before each file lands, after every other step of
+  // the write: a run that `/clear` left behind keeps nothing of what it
+  // found, and says nothing.
+  const isOwn: Guard = async () => (await read($, session)).suggestRun === token
   let saved = 0
   for (const { text, quote } of accepted) {
     const book = await loadNotes($, at)
     const open = noteLog.withStatus(book.notes, 'suggested').length
     if (book.unreadable > 0 || open >= LIMITS.openSuggestionsMax) break
     if (noteLog.isKnown(book.notes, text)) continue
-    // Right before the write: a run that `/clear` left behind keeps
-    // nothing of what it found.
-    if ((await read($, session)).suggestRun !== token) return saved
+    if (!(await isOwn())) break
     const { writer, number } = await allocate($, book, 'note')
-    await writeEvent($, ctx, at, book, {
-      version: STORAGE.eventVersion,
-      op: 'add',
-      id: noteLog.noteId(writer, number),
-      text,
-      origin: 'suggested',
-      quote,
-      at: createdAt,
-    })
+    const isWritten = await writeEvent(
+      $,
+      ctx,
+      at,
+      book,
+      {
+        version: STORAGE.eventVersion,
+        op: 'add',
+        id: noteLog.noteId(writer, number),
+        text,
+        origin: 'suggested',
+        quote,
+        at: createdAt,
+      },
+      isOwn
+    )
+    if (!isWritten) break
     saved += 1
   }
-  if (saved > 0) $.ui.toast(ctx.text.suggestionsAdded(saved))
+  if (saved > 0 && (await isOwn())) {
+    $.ui.toast(ctx.text.suggestionsAdded(saved))
+  }
   return saved
 }
 

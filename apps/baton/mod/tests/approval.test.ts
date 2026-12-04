@@ -242,6 +242,37 @@ test(
   }
 )
 
+test(
+  'a run that /clear left behind while it writes saves nothing',
+  EVERY_TWO,
+  async ($, on) => {
+    let isCleared = false
+    const disk = setUp(on, {
+      answer: answer(PNPM),
+      // The person clears the conversation once the run checked it is
+      // still its own, while it picks a free name for the change file.
+      whileChecking: async path => {
+        const isChangeFile =
+          path.startsWith(`${notesDir()}/`) && path.endsWith('.json')
+        if (!isChangeFile || isCleared) return
+        isCleared = true
+        await $.session.end({
+          reason: 'clear',
+          sessionId: 's1',
+          resume: { id: 's1' },
+        })
+      },
+    })
+    await start($)
+    await learn($, disk)
+
+    expect(isCleared).toBe(true)
+    expect(disk.logs.join('\n')).toContain('0 of 1 suggestions saved')
+    expect(notesOnDisk(disk)).toEqual([])
+    expect(disk.toasts.filter(text => text.includes('Vorschläge'))).toEqual([])
+  }
+)
+
 test('a typed note is active at once', async ($, on) => {
   setUp(on)
   await start($)

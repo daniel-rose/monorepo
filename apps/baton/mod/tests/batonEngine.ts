@@ -74,6 +74,8 @@ type SetUp = {
   summary?: string
   // Runs before the compaction answers (e.g. one that never does).
   whileCompacting?: () => Promise<void>
+  // Runs as the mod asks whether a path exists (e.g. a /clear meanwhile).
+  whileChecking?: (path: string) => Promise<void>
 }
 
 const resolve = (disk: Disk, path: string): string => {
@@ -173,7 +175,8 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
       },
     }
   })
-  on('fs.exists', (_, e) => {
+  on('fs.exists', async (_, e) => {
+    await given.whileChecking?.(resolve(disk, e.path))
     const real = resolve(disk, e.path)
     return { value: disk.files.has(real) || isDir(disk, real) }
   })

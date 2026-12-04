@@ -14,6 +14,7 @@ import normalizeText from './normalizeText'
 import noteLog from './noteLog'
 import noteProblem from './noteProblem'
 import OPTIONS from './OPTIONS'
+import origins from './origins'
 import parseCommand from './parseCommand'
 import parseSuggestions from './parseSuggestions'
 import paths from './paths'
@@ -979,21 +980,29 @@ const register: Register = (on, rawOptions) => {
   })
 
   // The command's answer stands even when only the panel fails to redraw:
-  // a retry after a false "failed" would add a note twice.
+  // a retry after a false "failed" would add a note twice. Every answer is
+  // for the person alone: the model hears of notes only through the framed
+  // context, and never of an open suggestion (`list`) or a handoff (`save`).
+  // Only the person's own command changes the notes.
   on('command.run', { command: COMMAND.name }, async ($, e) => {
+    const command = parseCommand(e.args)
+    if (origins.isNoteChange(command) && !origins.isPersonOrigin(e.origin)) {
+      $.ui.log(`baton: refused /baton from ${e.origin.kind}`, { to: 'debug' })
+      return { text: ctx.text.notTyped, isTextDisplayOnly: true }
+    }
     let answer: string
     try {
-      answer = await run($, ctx, parseCommand(e.args))
+      answer = await run($, ctx, command)
     } catch (error) {
       report($, ctx, error)
-      return { text: ctx.text.failed }
+      return { text: ctx.text.failed, isTextDisplayOnly: true }
     }
     try {
       await refresh($, ctx, answer)
     } catch (error) {
       report($, ctx, error)
     }
-    return { text: answer }
+    return { text: answer, isTextDisplayOnly: true }
   })
 
   // The panel: the context's fill, the last handoff, the open suggestions

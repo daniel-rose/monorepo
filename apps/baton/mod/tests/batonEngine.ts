@@ -242,15 +242,23 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
 const start = ($: Engine) =>
   $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
 
-const baton = async ($: Engine, args = '') =>
-  (
-    await $.command.run({
-      command: 'baton',
-      args,
-      origin: { kind: 'composer' },
-      presentation: { isFullscreen: false, columns: 100 },
-    })
-  ).text
+type Origin = Parameters<Engine['command']['run']>[0]['origin']
+
+// `/baton <args>`, as the person types it unless `origin` says otherwise.
+const runBaton = (
+  $: Engine,
+  args = '',
+  origin: Origin = { kind: 'composer' }
+) =>
+  $.command.run({
+    command: 'baton',
+    args,
+    origin,
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+
+const baton = async ($: Engine, args = '', origin?: Origin) =>
+  (await runBaton($, args, origin)).text
 
 // A message the person typed, as the engine raises it.
 const type = ($: Engine, text: string) =>
@@ -332,6 +340,7 @@ const batonEngine = {
   setUp,
   start,
   baton,
+  runBaton,
   type,
   context,
   turn,

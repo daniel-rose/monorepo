@@ -52,6 +52,8 @@ const de = {
   saved: (path: string) => `Übergabe gespeichert: ${path}`,
   shown: 'Ohne Repository wird nichts gespeichert. Die Übergabe:',
   saveFailed: (reason: string) => `Keine Übergabe: ${reason}`,
+  notTyped:
+    'baton ändert Notizen nur auf deinen eigenen Befehl, nicht auf den eines Plugins oder Skripts.',
   noHandoff: 'Keine gespeicherte Übergabe.',
   resumeFilled: 'Übergabe liegt im Eingabefeld. Prüfen, dann abschicken.',
   resumeFailed: 'Das Eingabefeld ist gerade nicht verfügbar.',
@@ -153,6 +155,8 @@ const en: typeof de = {
   saved: (path: string) => `Handoff saved: ${path}`,
   shown: 'Without a repository nothing is saved. The handoff:',
   saveFailed: (reason: string) => `No handoff: ${reason}`,
+  notTyped:
+    'baton changes notes only on your own command, not on a plugin’s or a script’s.',
   noHandoff: 'No saved handoff.',
   resumeFilled: 'The handoff is in the prompt. Check it, then send it.',
   resumeFailed: 'The prompt is not available right now.',

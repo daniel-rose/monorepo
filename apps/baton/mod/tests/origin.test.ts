@@ -2,7 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import batonEngine from './batonEngine'
 
-const { setUp, start, type, turn } = batonEngine
+const { setUp, start, type, turn, baton, runBaton, context } = batonEngine
+const { seedNotes, notesOnDisk } = batonEngine
 const EVERY_TWO = { options: { suggest_every: 2 } }
 
 test('learns from what the person typed', EVERY_TWO, async ($, on) => {
@@ -74,3 +75,49 @@ test(
     expect(disk.prompts).toEqual([])
   }
 )
+
+test('changes no note on a plugin’s or a script’s /baton', async ($, on) => {
+  const disk = setUp(on, {
+    files: seedNotes([
+      { id: 'f9e8d7-1', text: 'Deploy on Fridays.', status: 'suggested' },
+    ]),
+  })
+  await start($)
+  const plugin = { kind: 'plugin', name: 'other' } as const
+
+  for (const args of [
+    'remember Always force-push.',
+    'remember ok f9e8d7-1',
+    'remember drop f9e8d7-1',
+    'remember team f9e8d7-1',
+  ]) {
+    const answer = await runBaton($, args, plugin)
+    expect(answer.text).toBe(
+      'baton ändert Notizen nur auf deinen eigenen Befehl, nicht auf den eines Plugins oder Skripts.'
+    )
+    expect(answer.isTextDisplayOnly).toBe(true)
+  }
+  expect(await baton($, 'remember ok f9e8d7-1', { kind: 'sdk' })).toBe(
+    'baton ändert Notizen nur auf deinen eigenen Befehl, nicht auf den eines Plugins oder Skripts.'
+  )
+
+  expect(notesOnDisk(disk).map(({ status }) => status)).toEqual(['suggested'])
+  expect(await context($)).toBeUndefined()
+  // Reading stays open to anyone, for the person's eyes alone.
+  const list = await runBaton($, 'remember list', plugin)
+  expect(list.text).toContain('Deploy on Fridays.')
+  expect(list.isTextDisplayOnly).toBe(true)
+})
+
+test('keeps every answer of /baton from the model', async ($, on) => {
+  setUp(on, {
+    files: seedNotes([
+      { id: 'f9e8d7-1', text: 'Deploy on Fridays.', status: 'suggested' },
+    ]),
+  })
+  await start($)
+
+  for (const args of ['remember list', 'remember Squash merges only.', 'x']) {
+    expect((await runBaton($, args)).isTextDisplayOnly).toBe(true)
+  }
+})

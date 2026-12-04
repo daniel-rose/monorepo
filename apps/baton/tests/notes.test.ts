@@ -121,6 +121,30 @@ describe('noteLog.replay', () => {
     ])
   })
 
+  it('lets a typed note stand over an open suggestion of the same words', () => {
+    const typed = add('f9e8d7-1', 'Tests run headless.')
+    const asTyped = (events: NoteEvent[]) =>
+      noteLog
+        .replay(events)
+        .map(({ id, status }) => `${id} ${status}`)
+        .sort()
+
+    // The suggestion first (another run saved it meanwhile), then the typed
+    // note, or the other way round: the typed note is active either way.
+    expect(asTyped([...SEEDED, typed])).toEqual([
+      'a1b2c3-1 active',
+      'f9e8d7-1 active',
+    ])
+    expect(asTyped([...SEEDED.slice(0, 1), typed, ...SEEDED.slice(1)])).toEqual(
+      ['a1b2c3-1 active', 'f9e8d7-1 active']
+    )
+    // An approved one stays, and the typed note is a second of it no more.
+    expect(asTyped([...SEEDED, change('approve', 'a1b2c3-2'), typed])).toEqual([
+      'a1b2c3-1 active',
+      'a1b2c3-2 active',
+    ])
+  })
+
   it('takes no suggestion beyond 20 open, even from two runs at once', () => {
     const events = Array.from({ length: 23 }, (_, index) =>
       add(`r${index % 2}-${index + 1}`, `Suggestion ${index}`, 'suggested')

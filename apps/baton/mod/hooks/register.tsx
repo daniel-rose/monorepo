@@ -455,7 +455,11 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   if (at === undefined) return ctx.text.memoryOff
   const book = await loadForChange($, ctx, at)
   if (typeof book === 'string') return book
-  if (noteLog.isKnown(book.notes, words)) return ctx.text.noteKnown
+  // An open suggestion of the same words does not count: the typed note
+  // stands over it (noteLog.replay).
+  if (noteLog.isKnown(noteLog.withStatus(book.notes, 'active'), words)) {
+    return ctx.text.noteKnown
+  }
   const { writer, number } = await allocate($, book, 'note')
   const id = noteLog.noteId(writer, number)
   const text = normalizeText(words)
@@ -467,6 +471,9 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
     origin: 'user',
     at: await isoNow($),
   })
+  // Another session may have kept the same words meanwhile: then theirs
+  // stands, and the model hears of no second one.
+  if ((await noteAfter($, at, id)) === undefined) return ctx.text.noteKnown
   await queueDelta($, { kind: 'added', id, text })
   return ctx.text.noteAdded(noteLog.labelFor(book.events, id))
 }

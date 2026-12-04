@@ -134,8 +134,8 @@ const applyChange = (notes: Map<string, Note>, change: Change): void => {
 
 // The notes the changes come to, in the order given (sorted by file name).
 // The rules hold however the changes interleave: an id counts once, a text
-// once, and a suggestion beyond LIMITS.openSuggestionsMax open ones is not
-// taken. A change of a note that is gone changes nothing. A change that
+// once (a typed note over an open suggestion of the same words), and a
+// suggestion beyond LIMITS.openSuggestionsMax open ones is not taken. A change of a note that is gone changes nothing. A change that
 // sorts before the note it changes (a clock set back) waits for it.
 const replay = (events: readonly NoteEvent[]): Note[] => {
   const notes = new Map<string, Note>()
@@ -152,9 +152,17 @@ const replay = (events: readonly NoteEvent[]): Note[] => {
     }
     if (seen.has(event.id)) continue
     seen.add(event.id)
-    const isTaken = [...notes.values()].some(
+    const same = [...notes.values()].filter(
       one => keyOf(one.text) === keyOf(event.text)
     )
+    // What the person typed stands over an open suggestion of the same
+    // words, whichever came first: their own `remember` is an approval.
+    if (event.origin === 'user') {
+      for (const one of same) {
+        if (one.status === 'suggested') notes.delete(one.id)
+      }
+    }
+    const isTaken = same.some(one => notes.has(one.id))
     const open = [...notes.values()].filter(
       one => one.status === 'suggested'
     ).length

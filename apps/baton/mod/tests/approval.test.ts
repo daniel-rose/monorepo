@@ -302,6 +302,57 @@ test('refuses a note that exists already', async ($, on) => {
   )
 })
 
+test('a typed note stands over an open suggestion of the same words', async ($, on) => {
+  setUp(on, {
+    files: seedNotes([
+      { id: 'f9e8d7-1', text: 'Tests run headless.', status: 'suggested' },
+    ]),
+  })
+  await start($)
+
+  expect(await baton($, 'remember Tests run headless.')).toBe(
+    'Notiz #a1b2c3-1 gespeichert.'
+  )
+  expect(await baton($, 'remember list')).toBe(
+    'Aktiv:\n#a1b2c3-1 Tests run headless.'
+  )
+  expect(masked(await context($))).toContain(
+    '- [#a1b2c3d4~-1] Tests run headless.'
+  )
+})
+
+test('says a typed note exists when another session kept it meanwhile', async ($, on) => {
+  // Another session's note of the same words, written while this one
+  // writes, under a name that sorts first.
+  const other = `${notesDir()}/${noteLog.fileName(Date.UTC(2026, 11, 1, 9), 'f9e8d7', 1)}`
+  const disk = setUp(on, {
+    onWrite: (path, files) => {
+      if (!path.startsWith(`${notesDir()}/`) || path === other) return
+      files.set(
+        other,
+        noteLog.serialize({
+          version: 1,
+          op: 'add',
+          id: 'f9e8d7-1',
+          text: 'Squash merges only.',
+          origin: 'user',
+          at: '2026-12-01T09:00:00.000Z',
+        })
+      )
+    },
+  })
+  await start($)
+
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'Diese Notiz gibt es schon.'
+  )
+  await type($, 'Weiter.')
+
+  // The model hears of no second note; the other session's stands.
+  expect(disk.contexts.at(-1)).toEqual([])
+  expect(notesOnDisk(disk).map(({ id }) => id)).toEqual(['f9e8d7-1'])
+})
+
 test('refuses a typed note with a credential', async ($, on) => {
   const disk = setUp(on)
   await start($)

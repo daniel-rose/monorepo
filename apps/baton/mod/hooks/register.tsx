@@ -703,7 +703,16 @@ const loadHandoffs = async ($: $, at: Place): Promise<HandoffFile[]> => {
   for (const entry of await $.fs.list(dir)) {
     const writer = handoff.writerOfFile(entry.name)
     if (entry.kind !== 'file' || writer === undefined) continue
-    const raw = await readBelow($, at.root, [STORAGE.dirName, entry.name])
+    const raw = await readBelow($, at.root, [
+      STORAGE.dirName,
+      entry.name,
+    ]).catch((error: unknown) => {
+      $.ui.log(`baton: cannot read ${entry.name}: ${String(error)}`, {
+        to: 'debug',
+      })
+      return null
+    })
+    if (raw === null) continue
     if (raw === undefined) {
       $.ui.log(`baton: left out ${entry.name}`, { to: 'debug' })
     } else {

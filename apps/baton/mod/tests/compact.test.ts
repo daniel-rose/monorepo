@@ -210,6 +210,27 @@ test('says so when it resumes another session’s handoff', async ($, on) => {
   ])
 })
 
+test('resumes past a handoff file it cannot read', async ($, on) => {
+  const unreadable = otherHandoff('f9e8d7c6zzzzzzzz')
+  const disk = setUp(on, {
+    files: {
+      [unreadable]:
+        '<!-- baton handoff, saved 2026-11-30T10:15:00.000Z -->\n\n## Ziel\nOther work.\n',
+      [HANDOFF]:
+        '<!-- baton handoff, saved 2026-11-30T09:15:00.000Z -->\n\n## Ziel\nOwn work.\n',
+    },
+    isReadRefused: path => path === unreadable,
+  })
+  await start($)
+
+  await baton($, 'resume')
+
+  expect(disk.filled[0]).toContain('## Ziel\nOwn work.')
+  expect(disk.logs.join('\n')).toContain(
+    'cannot read handoff-f9e8d7c6zzzzzzzz.md'
+  )
+})
+
 test(
   'leaves it to the engine at threshold 0',
   { options: { threshold_percent: 0 } },

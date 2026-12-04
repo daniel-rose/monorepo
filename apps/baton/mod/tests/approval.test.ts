@@ -501,7 +501,7 @@ test('leaves a team note with a credential out of the context', async ($, on) =>
 test('keeps a note another session writes at the same moment', async ($, on) => {
   // The other session (tag f9e8d7) writes its change as baton writes its
   // own, from the same state of the log: each is a file of its own.
-  const other = noteLog.serialize({
+  const otherEvent = noteLog.serialize({
     version: 1,
     op: 'add',
     id: otherId(1),
@@ -509,13 +509,11 @@ test('keeps a note another session writes at the same moment', async ($, on) => 
     origin: 'user',
     at: '2026-12-01T10:00:00.000Z',
   })
+  const otherFile = `${notesDir()}/${noteLog.fileName(Date.UTC(2026, 11, 1, 10), other, 1)}`
   const disk = setUp(on, {
     onWrite: (path, files) => {
-      if (!path.startsWith(`${notesDir()}/`) || path.includes('f9e8d7')) return
-      files.set(
-        `${notesDir()}/${noteLog.fileName(Date.UTC(2026, 11, 1, 10), other, 1)}`,
-        other
-      )
+      if (!path.startsWith(`${notesDir()}/`) || path === otherFile) return
+      files.set(otherFile, otherEvent)
     },
   })
   await start($)
@@ -531,6 +529,10 @@ test('keeps a note another session writes at the same moment', async ($, on) => 
     'a1b2c3-1 Squash merges only.',
     'f9e8d7-1 From the other worktree.',
   ])
+  // baton itself reads both, the other session's under its own name.
+  expect(await baton($, 'remember list')).toBe(
+    'Aktiv:\n#a1b2c3-1 Squash merges only.\n#f9e8d7-1 From the other worktree.'
+  )
 })
 
 test('tells the model of no note that was not saved', async ($, on) => {

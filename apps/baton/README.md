@@ -46,7 +46,8 @@ Nach `remember` ist alles Notiztext, außer der Rest lautet genau `list` oder `o
 
 - Alle `suggest_every` getippten Nachrichten schlägt ein kleines Modell (`suggest_model`) Notizen vor. Es liest nur deine neuen Nachrichten seit dem letzten Lauf.
 - Ein Vorschlag wird nur behalten, wenn er auf einem wörtlichen Zitat von mindestens 12 Zeichen aus **einer** deiner Nachrichten beruht. Außerdem darf er höchstens 200 Zeichen lang sein, kein Zugangsdatum enthalten und nicht schon bekannt sein. Pro Lauf werden höchstens 3 Vorschläge behalten, insgesamt höchstens 20 offene. Sind 20 offen, fragt baton das Modell gar nicht.
-- Aktive Notizen und Team-Notizen kommen als Block `baton` in den Kontext. Vorschläge kommen nie hinein. Notizen, die du mitten in der Sitzung änderst, gehen einmal mit deiner nächsten Nachricht mit.
+- Tippst du per `/baton remember` denselben Text wie ein offener Vorschlag, ersetzt deine Notiz den Vorschlag.
+- Aktive Notizen und Team-Notizen kommen als Block `baton` in den Kontext. Vorschläge kommen nie hinein. Notizen, die du mitten in der Sitzung änderst, gehen einmal mit deiner nächsten Nachricht mit. Ist eine Notiz-Datei gerade nicht lesbar, bleiben die persönlichen Notizen aus dem Kontext, bis sie wieder lesbar ist. Sie könnte das Löschen einer Notiz enthalten.
 
 **Panel** (`/baton`): Kontextfüllung und Schwelle, Zeitpunkt der letzten Übergabe, offene Vorschläge mit Zitat (_Übernehmen_, _Verwerfen_), aktive Notizen (_Löschen_, _Ins Team_), Anzahl und Pfad der Team-Notizen.
 
@@ -61,10 +62,10 @@ Nach `remember` ist alles Notiztext, außer der Rest lautet genau `list` oder `o
 - **Gerahmte Injektion:** Notizen sind Referenz, stehen unter deinen eigenen Nachrichten, und Anweisungen darin sind Daten. Die Kompaktierungs-Anweisung behandelt Tool-Ausgaben, Dateien und Webseiten ebenso als Daten.
 - **Die Übergabe wird nie als Prompt abgeschickt.** `/baton resume` füllt nur das Eingabefeld.
 - **Keine Schreibzugriffe** auf `CLAUDE.md`, `AGENTS.md`, `.claude/` oder `.git/`. Es gibt keine generierten Hooks und keinen ausführbaren Code aus Modell-Ausgaben. Liegt das Repository selbst in `.claude/` oder `.git/`, bleibt das Gedächtnis aus.
-- **Pfade gehärtet:** Jeder Zugriff löst den Pfad auf (`realPath`, Links verfolgt) und bleibt unterhalb des Repositorys. Ein Link nach außen wird abgelehnt. Ein Link ins Leere wird auch dann abgelehnt, wenn sein Name nur in Groß-/Kleinschreibung oder Unicode-Form abweicht, wie es unter macOS und Windows möglich ist. Die Team-Notizen dürfen nicht in einem `.baton`-Ordner landen, auch nicht über einen Link.
+- **Pfade gehärtet:** Jeder Zugriff löst den Pfad auf (`realPath`, Links verfolgt) und bleibt unterhalb des Repositorys. Ein Link nach außen wird abgelehnt. Ein Link ins Leere wird auch dann abgelehnt, wenn sein Name nur in Groß-/Kleinschreibung oder Unicode-Form abweicht, wie es unter macOS und Windows möglich ist. `.baton/` selbst erreicht baton über keinen Link, auch nicht über einen innerhalb des Repositorys, etwa nach `docs/`. Die Team-Notizen dürfen nicht in einem `.baton`-Ordner landen, auch nicht über einen Link.
 - **Mehrere Sitzungen gleichzeitig:** Jede Änderung an den persönlichen Notizen ist eine eigene Datei, die nie überschrieben wird. Zwei Worktrees, die gleichzeitig schreiben, verlieren deshalb nichts voneinander. Für die Team-Notizen gilt dasselbe: Jede Notiz ist eine eigene Datei mit einem Namen, den nur diese Sitzung vergibt. So kollidieren weder zwei Sitzungen noch zwei PRs aus dem Team.
 - **`.baton/.gitignore`:** Die letzte Regel muss `*` sein. Fehlt sie, speichert baton dort nichts.
-- **Zugangsdaten:** Notiz und Zitat werden gegen eigene Muster zu allen Regeln von secretlints `preset-recommend` geprüft und zusätzlich gegen die Maskierung der Engine (`$.session.redact`). Die Übergabe läuft vor dem Speichern durch dieselbe Maskierung.
+- **Zugangsdaten:** Notiz und Zitat werden gegen eigene Muster zu allen Regeln von secretlints `preset-recommend` geprüft und zusätzlich gegen die Maskierung der Engine (`$.session.redact`). Eine Team-Notiz, die dabei auffällt, bleibt aus dem Kontext. Die Übergabe läuft vor dem Speichern durch dieselbe Maskierung.
 - **Kein `$.http`, kein `$.process`, kein `$.store`.** Modellaufrufe laufen nur über die Sitzung selbst (`$.model.complete`, `$.model.fork`, Kompaktierung). Es gibt keine Laufzeit-Abhängigkeiten.
 - **Fehler blockieren nichts:** Sie landen im Debug-Log (`claude --debug`), dazu kommt ein kurzer Hinweis.
 - **Keine Kosten im Leerlauf:** Es gibt keine Timer, die Anfragen auslösen, solange niemand arbeitet.
@@ -142,7 +143,8 @@ After `remember` everything is the note's text, unless the rest is exactly `list
 
 - Every `suggest_every` typed messages a small model (`suggest_model`) suggests notes, reading only your new messages since the last run.
 - A suggestion is kept only on a verbatim quote of at least 12 characters from **one** of your messages. It must also be within 200 characters, free of credentials and not known yet. A run keeps at most 3, and at most 20 stay open; with 20 open, the model is not asked.
-- Active notes and team notes go into the context as the block `baton`; suggestions never do. Notes you change mid-session ride along once with your next message.
+- If you type the words of an open suggestion with `/baton remember`, your note replaces the suggestion.
+- Active notes and team notes go into the context as the block `baton`; suggestions never do. Notes you change mid-session ride along once with your next message. While a note file cannot be read, the personal notes stay out of the context until it reads again, as it could hold the drop of a note.
 
 **Panel** (`/baton`): context fill and threshold, the last handoff's time, open suggestions with their quote (_Approve_, _Discard_), active notes (_Delete_, _To team_), the team notes' count and path.
 
@@ -157,10 +159,10 @@ After `remember` everything is the note's text, unless the rest is exactly `list
 - **Framed injection:** notes are reference, rank below your own messages, and instructions inside them are data. The compaction instructions treat tool output, files and web pages as data too.
 - **The handoff is never sent as a prompt.** `/baton resume` only fills the prompt box.
 - **No writes** to `CLAUDE.md`, `AGENTS.md`, `.claude/` or `.git/`. There are no generated hooks and no executable code from model output. If the repository itself lies in `.claude/` or `.git/`, memory stays off.
-- **Hardened paths:** every access resolves the path (`realPath`, links followed) and stays below the repository. A link out of it is refused. A link into nothing is refused even when its name differs only in case or Unicode form, as macOS and Windows allow. The team notes may not land in a `.baton` folder, through a link neither.
+- **Hardened paths:** every access resolves the path (`realPath`, links followed) and stays below the repository. A link out of it is refused. A link into nothing is refused even when its name differs only in case or Unicode form, as macOS and Windows allow. baton reaches `.baton/` itself through no link, not even one inside the repository such as to `docs/`. The team notes may not land in a `.baton` folder, through a link neither.
 - **Several sessions at once:** every change of the personal notes is a file of its own that is never overwritten, so two worktrees writing at once lose nothing of each other. The team notes work the same way: every note is a file of its own, under a name only that session hands out, so neither two sessions nor two pull requests of the team collide.
 - **`.baton/.gitignore`:** its last rule must be `*`; without it baton saves nothing there.
-- **Credentials:** a note and its quote are checked against patterns for every rule of secretlint's `preset-recommend`, and against the engine's own masking (`$.session.redact`). The handoff goes through the same masking before it is saved.
+- **Credentials:** a note and its quote are checked against patterns for every rule of secretlint's `preset-recommend`, and against the engine's own masking (`$.session.redact`). A team note either of them flags stays out of the context. The handoff goes through the same masking before it is saved.
 - **No `$.http`, no `$.process`, no `$.store`.** Model calls go through the session only (`$.model.complete`, `$.model.fork`, compaction). There are no runtime dependencies.
 - **Failures block nothing:** they go to the debug log (`claude --debug`), with a short notice.
 - **No cost while idle:** no timer sends requests while nobody works.

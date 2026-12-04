@@ -5,7 +5,6 @@ import appendTyped from './appendTyped'
 import COMMAND from './COMMAND'
 import frame from './frame'
 import handoff from './handoff'
-import hasSecret from './hasSecret'
 import ignoresAll from './ignoresAll'
 import isTypedSubmission from './isTypedSubmission'
 import LIMITS from './LIMITS'
@@ -413,7 +412,7 @@ const isReadableSize = ($: $, name: string, size: number): boolean => {
 }
 
 // The team notes: every list item of the Markdown files in the team folder,
-// in the order of their names, without those that hold a credential. A
+// in the order of their names, without those out of a note's bounds. A
 // file in place of the folder is read as one; a link out of the repository
 // is not read, nor a file over LIMITS.teamFileMaxBytes. With `budget`, the
 // reading stops once the items fill it (frame.teamLineSize): the context
@@ -431,7 +430,7 @@ const loadTeam = async (
   const stat = await $.fs.stat(path)
   if (stat.kind === 'file') {
     if (!isReadableSize($, ctx.options.teamNotesPath, stat.size)) return []
-    return withoutSecrets($, teamNotes.parse(await $.fs.read(path)), budget)
+    return soundItems($, teamNotes.parse(await $.fs.read(path)), budget)
   }
   const entries = (await $.fs.list(path))
     .filter(entry => entry.kind === 'file' && teamNotes.isNoteFile(entry.name))
@@ -445,7 +444,7 @@ const loadTeam = async (
       () => undefined
     )
     if (raw === undefined) continue
-    const clean = await withoutSecrets($, teamNotes.parse(raw), budget - used)
+    const clean = await soundItems($, teamNotes.parse(raw), budget - used)
     items.push(...clean)
     used += clean.reduce((sum, item) => sum + frame.teamLineSize(item), 0)
   }
@@ -456,10 +455,12 @@ const loadTeam = async (
 const isMasked = async ($: $, words: string): Promise<boolean> =>
   (await $.session.redact(words)) !== words
 
-// The team's items but those with a credential: a token checked in with a
-// note reaches the model no more than one typed into `remember` does. Once
-// the items kept pass `budget`, the rest is not checked.
-const withoutSecrets = async (
+// The team's items within the bounds of a note (noteProblem): a token
+// checked in with a note reaches the model no more than one typed into
+// `remember` does, and an item over LIMITS.noteMaxChars takes no share
+// that the short notes after it would fill. Once the items kept pass
+// `budget`, the rest is not checked.
+const soundItems = async (
   $: $,
   items: readonly string[],
   budget = Number.POSITIVE_INFINITY
@@ -468,10 +469,10 @@ const withoutSecrets = async (
   let used = 0
   for (const item of items) {
     if (used > budget) break
-    if (hasSecret(item) || (await isMasked($, item))) {
-      $.ui.log('baton: left out a team note with a credential', {
-        to: 'debug',
-      })
+    const problem =
+      noteProblem(item) ?? ((await isMasked($, item)) ? 'secret' : undefined)
+    if (problem !== undefined) {
+      $.ui.log(`baton: left out a team note (${problem})`, { to: 'debug' })
     } else {
       clean.push(item)
       used += frame.teamLineSize(item)

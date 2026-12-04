@@ -263,6 +263,19 @@ test('keeps the team notes in the context when the personal notes fail', async (
   expect(await context($)).toContain('- Squash merges only.')
 })
 
+test('leaves out a team note longer than a note may be', async ($, on) => {
+  setUp(on, {
+    files: {
+      [`${teamDir()}/long.md`]: `- ${'y'.repeat(8_100)}\n- Squash merges only.\n`,
+    },
+  })
+  await start($)
+
+  const block = (await context($)) ?? ''
+  expect(block).toContain('- Squash merges only.')
+  expect(block).not.toContain('yyyy')
+})
+
 test('leaves out a change file under a note id baton never makes', async ($, on) => {
   // A file the repository brought along, under a name of baton's form,
   // adds a note whose whole id is the label of the person's note.

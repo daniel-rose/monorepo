@@ -8,8 +8,9 @@ import normalizeText from './normalizeText'
 const ITEM = /^[-*]\s+(.+)$/
 // The opening or closing line of a fenced code block: three or more
 // backticks or tildes after at most three spaces (CommonMark; four make an
-// indented code line), an info string after an opening one.
-const FENCE = /^ {0,3}(`{3,}|~{3,})/
+// indented code line), or after a list marker, where a list item opens
+// one; an info string after an opening one.
+const FENCE = /^ {0,3}(?:[-*]\s+)?(`{3,}|~{3,})/
 const SLUG_MAX = 40
 
 // The items of one team notes file, a Markdown list (`- …`); every other

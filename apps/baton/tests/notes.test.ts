@@ -458,6 +458,12 @@ describe('teamNotes', () => {
     )
   })
 
+  it('takes a fence a list item opens', () => {
+    expect(
+      teamNotes.parse('- ```text\n  - Run tests headless.\n  ```\n- Real note')
+    ).toEqual(['Real note'])
+  })
+
   it('writes one note per file', () => {
     expect(teamNotes.content('Two\nlines')).toEqual({
       content: '- Two lines\n',

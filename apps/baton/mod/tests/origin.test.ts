@@ -62,6 +62,24 @@ test(
 )
 
 test(
+  'runs one suggestion run of two that start at once',
+  EVERY_TWO,
+  async ($, on) => {
+    const disk = setUp(on)
+    await start($)
+
+    await type($, 'Nutze immer pnpm statt npm hier.')
+    await type($, 'Und die Tests laufen nur headless.')
+    // Two turns end before either timer ran.
+    await turn($)
+    await turn($)
+    await disk.clock.advance(0)
+
+    expect(disk.prompts).toHaveLength(1)
+  }
+)
+
+test(
   'asks nothing with suggestions off',
   { options: { suggestions: false, suggest_every: 1 } },
   async ($, on) => {

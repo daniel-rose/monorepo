@@ -765,10 +765,17 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
   }
   const token = `${await $.clock.now()}-${Math.random()}`
   let typed: string[] = []
+  // Taken in one step: of two runs a turn's end started at once, one gets
+  // the messages and the other asks nothing.
   await update($, session, value => {
+    const isFree =
+      value.suggestRun === null &&
+      value.typed.length >= ctx.options.suggestEvery
+    if (!isFree) return value
     typed = value.typed
     return { ...value, typed: [], suggestRun: token }
   })
+  if (typed.length === 0) return
   const known = notes.map(note => note.text)
   try {
     const reply = await $.model.complete({
@@ -884,16 +891,21 @@ const takeTyped = async (
   words: string
 ): Promise<string | undefined> => {
   const learns = ctx.options.suggestions && (await locate($)) !== undefined
-  const before = await read($, session)
-  await update($, session, value => ({
-    ...value,
-    typed: learns
-      ? appendTyped(value.typed, words, LIMITS.typedMaxChars)
-      : value.typed,
-    typedSinceCompact: value.typedSinceCompact + 1,
-    deltas: value.deltas.slice(before.deltas.length),
-  }))
-  return frame.deltas(before.deltas)
+  // Taken in the same step that empties them: a change queued meanwhile is
+  // either handed over now or waits, never lost.
+  let taken: Delta[] = []
+  await update($, session, value => {
+    taken = value.deltas
+    return {
+      ...value,
+      typed: learns
+        ? appendTyped(value.typed, words, LIMITS.typedMaxChars)
+        : value.typed,
+      typedSinceCompact: value.typedSinceCompact + 1,
+      deltas: [],
+    }
+  })
+  return frame.deltas(taken)
 }
 
 // After a compaction of the main conversation: the context block goes out
@@ -917,9 +929,17 @@ const register: Register = (on, rawOptions) => {
   const options = readOptions(rawOptions)
   const ctx: Ctx = { options, text: TEXT[options.language] }
 
+  // Also after a reload: $.state outlives it, a compaction or a suggestion
+  // run it cut short does not. Their flags would otherwise stay set, and
+  // keep every later handoff or suggestion away.
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     try {
+      await update($, session, value => ({
+        ...value,
+        isCompacting: false,
+        suggestRun: null,
+      }))
       await $.command.register({
         name: COMMAND.name,
         description: ctx.text.commandDescription,
@@ -1005,11 +1025,21 @@ const register: Register = (on, rawOptions) => {
   })
 
   // /clear ends the conversation, and the typed messages and queued changes
-  // with it. No session.start follows, so the handoff is announced here.
+  // with it. No session.start follows, so the panel is drawn anew and the
+  // handoff announced here. The writer stays: it is the process's.
   on('session.end', async ($, e, next) => {
     try {
-      await update($, session, () => SESSION_INITIAL)
-      if (e.reason === 'clear') await announceHandoff($, ctx)
+      await update($, session, value => ({
+        ...SESSION_INITIAL,
+        writer: value.writer,
+        noteSeq: value.noteSeq,
+        eventSeq: value.eventSeq,
+      }))
+      if (e.reason === 'clear') {
+        await update($, view, () => VIEW_INITIAL)
+        await refresh($, ctx)
+        await announceHandoff($, ctx)
+      }
     } catch (error) {
       report($, ctx, error)
     }

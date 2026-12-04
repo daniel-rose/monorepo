@@ -106,6 +106,29 @@ test('/baton now compacts with the structure and keeps the handoff', async ($, o
   )
 })
 
+test('keeps handoffs again after a reload cut /baton now short', async ($, on) => {
+  let calls = 0
+  const disk = setUp(on, {
+    // The first compaction never answers: the module reloads meanwhile.
+    whileCompacting: () => {
+      calls += 1
+      return calls === 1
+        ? new Promise<void>(() => undefined)
+        : Promise.resolve()
+    },
+  })
+  await start($)
+  await baton($, 'now')
+  await disk.clock.advance(0)
+
+  // The reload: session.start runs again, $.state stays.
+  await start($)
+  await $.session.compact({ trigger: 'manual', messages: [...MESSAGES] })
+
+  expect(disk.compactions).toHaveLength(2)
+  expect(handoffFile(disk)).toContain('## Ziel\nShip baton.')
+})
+
 test('keeps the last handoff when the summary has no sections of baton', async ($, on) => {
   const disk = setUp(on, {
     summary: '**Goal**: ship baton.\n\nContinue without asking.',

@@ -97,8 +97,6 @@ const de = {
   listSuggested: 'Vorschläge:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} neue Vorschläge – /baton zum Prüfen`,
-  notesUnreadable: (path: string) =>
-    `${path} ist nicht lesbar; baton ändert dort nichts.`,
   teamNotFolder: (path: string) =>
     `${path} ist eine Datei; die Team-Notizen sind ein Ordner mit einer Datei pro Notiz.`,
   teamInBaton:
@@ -202,8 +200,6 @@ const en: typeof de = {
   listSuggested: 'Suggestions:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} new suggestions – /baton to review`,
-  notesUnreadable: (path: string) =>
-    `${path} cannot be read; baton changes nothing there.`,
   teamNotFolder: (path: string) =>
     `${path} is a file; the team notes are a folder with one file per note.`,
   teamInBaton:

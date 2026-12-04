@@ -64,6 +64,8 @@ type SetUp = {
   // What the compaction's summary says, in place of baton's sections, the
   // end marker and the engine's frame.
   summary?: string
+  // Runs before the compaction answers (e.g. one that never does).
+  whileCompacting?: () => Promise<void>
 }
 
 const resolve = (disk: Disk, path: string): string => {
@@ -226,11 +228,12 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     disk.contexts.push(e.context ?? [])
     return { text: e.text }
   })
-  on('session.compact', (_, e) => {
+  on('session.compact', async (_, e) => {
     disk.compactions.push({
       ...(e.instructions === undefined ? {} : { instructions: e.instructions }),
       ...(e.agentId === undefined ? {} : { agentId: e.agentId }),
     })
+    await given.whileCompacting?.()
     return {
       messages: [
         {

@@ -247,6 +247,16 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     await given.whileCompacting?.()
     return {
       messages: [
+        // A message the compaction kept, under its handle in the transcript
+        // (`h1` of the tests' transcripts): part of it, not of what the
+        // summarizer wrote. It comes first, as a partial compaction keeps
+        // it, so a handoff that took it in would start with its goal.
+        {
+          role: 'user',
+          text: '## Ziel\nKept from before.',
+          toolUses: [],
+          handle: 'h1',
+        },
         {
           role: 'user',
           // As the summarizer is asked to: the sections, then the end
@@ -255,14 +265,6 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
             given.summary ??
             `${HANDOFF_BODY}\n\n<!-- end of baton handoff -->\n\nContinue without asking.`,
           toolUses: [],
-        },
-        // A message the compaction kept: part of the transcript, not of
-        // what the summarizer wrote.
-        {
-          role: 'user',
-          text: '## Ziel\nKept from before.',
-          toolUses: [],
-          handle: 'kept-1',
         },
       ],
     }

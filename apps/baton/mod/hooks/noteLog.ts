@@ -1,5 +1,7 @@
+import hasSecret from './hasSecret'
 import LIMITS from './LIMITS'
 import normalizeText from './normalizeText'
+import noteProblem from './noteProblem'
 import STORAGE from './STORAGE'
 import type { Note, NoteError, NoteEvent, NoteOrigin } from './types'
 
@@ -63,8 +65,22 @@ const isLogFile = (name: string): boolean => NAME.test(name)
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-// One change as stored; undefined for a file baton cannot read, which the
-// notes then go without.
+// Whether an added note holds to the bounds baton writes it within: a file
+// the repository brought along, or one written by hand, is held to them
+// too. A text within LIMITS.noteMaxChars without a credential, and for a
+// suggestion a quote of LIMITS.quoteMinChars or more, without one either.
+const isSoundAdd = (text: string, origin: string, quote: unknown): boolean => {
+  if (noteProblem(text) !== undefined) return false
+  if (quote === undefined) return origin === 'user'
+  if (typeof quote !== 'string' || hasSecret(quote)) return false
+  const words = normalizeText(quote)
+  return (
+    words.length >= LIMITS.quoteMinChars && words.length <= LIMITS.typedMaxChars
+  )
+}
+
+// One change as stored; undefined for a file baton cannot read, or a note
+// out of bounds (isSoundAdd), which the notes then go without.
 const parseEvent = (text: string): NoteEvent | undefined => {
   try {
     const value: unknown = JSON.parse(text)
@@ -84,7 +100,7 @@ const parseEvent = (text: string): NoteEvent | undefined => {
       typeof value['text'] === 'string' &&
       typeof value['origin'] === 'string' &&
       ORIGINS.includes(value['origin']) &&
-      (value['quote'] === undefined || typeof value['quote'] === 'string')
+      isSoundAdd(value['text'], value['origin'], value['quote'])
     return isAdd ? (value as NoteEvent) : undefined
   } catch {
     return undefined

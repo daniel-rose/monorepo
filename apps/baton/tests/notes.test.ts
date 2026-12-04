@@ -126,6 +126,29 @@ describe('noteLog.parseEvent', () => {
   ])('refuses %s', (_, text) => {
     expect(noteLog.parseEvent(text)).toBeUndefined()
   })
+
+  // What baton would never have written: a file the repository brought
+  // along, or one edited by hand, is held to the same bounds.
+  const token = `${'gh' + 'p'}_${'a1B2c3D4e5'.repeat(4)}`
+  it.each([
+    ['a note longer than 200 characters', add('a-1', 'x'.repeat(201))],
+    ['a note with a credential', add('a-1', `Use ${token}.`)],
+    ['an empty note', add('a-1', '   ')],
+    [
+      'a suggestion without a quote',
+      { ...add('a-1', 'Use pnpm.'), origin: 'suggested' as const },
+    ],
+    [
+      'a suggestion with a short quote',
+      { ...add('a-1', 'Use pnpm.', 'suggested'), quote: 'use pnpm' },
+    ],
+    [
+      'a suggestion with a credential in its quote',
+      { ...add('a-1', 'Use pnpm.', 'suggested'), quote: `token ${token}` },
+    ],
+  ])('refuses %s', (_, event) => {
+    expect(noteLog.parseEvent(noteLog.serialize(event))).toBeUndefined()
+  })
 })
 
 describe('noteLog names and numbers', () => {

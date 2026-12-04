@@ -37,7 +37,7 @@ The thresholds are fixed. Tokens and `compact in` are dimmed.
 
 - **No measurement yet**, at the start of a session and after a compaction or `/clear`: `▱▱▱▱▱▱▱▱▱▱ –`, until the next response.
 - **Narrow terminal**: first `compact in` goes, then the tokens, then the bar narrows to 5 cells. Bar and percentage always stay.
-- **Status line**: the meter stands left of what is already there. Your `statusLine` command's output follows after `│`; other plugins' rows stay.
+- **Status line**: the meter stands left of what is already there. Your `statusLine` command's output follows after `│`; other plugins' rows stay. Beside [usagemeter](../usagemeter) a `│` stands between the two meters as well, whichever comes first.
 - **Errors**: if the context cannot be read, the meter shows no measurement; the rest of the status line stays.
 
 ## Security

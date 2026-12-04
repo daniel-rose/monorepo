@@ -9,6 +9,8 @@ import type { Note, NoteEvent } from '../hooks/types'
 const ROOT = '/work/repo'
 // The session's id; its tag in note ids is `a1b2c3`.
 const SESSION_ID = 'a1b2c3d4-0000-4000-8000-000000000000'
+// Another session's writer, shown as `f9e8d7`.
+const OTHER = 'f9e8d7zzzzzzzzzz'
 const NOW = Date.UTC(2026, 11, 1, 10, 0, 0)
 // baton's seven sections as the summarizer writes them: the goal "Ship
 // baton.", every other section a line of its own.
@@ -314,8 +316,11 @@ const turn = ($: Engine) =>
 // The folder of the personal notes' change files.
 const notesDir = (root = ROOT) => `${root}/.baton/notes`
 
+// Another session's note `number`, its whole id.
+const otherId = (number: number): string => noteLog.noteId(OTHER, number)
+
 // Change files that add `notes` (a suggestion, or an active typed note),
-// as another session (tag `f9e8d7`) wrote them earlier.
+// as another session (writer OTHER) wrote them earlier.
 const seedNotes = (
   notes: readonly Pick<Note, 'id' | 'text' | 'status'>[],
   root = ROOT
@@ -331,7 +336,7 @@ const seedNotes = (
         ...(note.status === 'active' ? {} : { quote: 'immer pnpm statt npm' }),
         at: '2026-11-30T10:00:00.000Z',
       }
-      const name = noteLog.fileName(NOW - 60_000, 'f9e8d7', index + 1)
+      const name = noteLog.fileName(NOW - 60_000, OTHER, index + 1)
       return [`${notesDir(root)}/${name}`, noteLog.serialize(event)]
     })
   )
@@ -380,6 +385,8 @@ const teamFiles = (disk: Disk, root = ROOT): string[] => {
 const batonEngine = {
   root: ROOT,
   now: NOW,
+  other: OTHER,
+  otherId,
   handoffBody: HANDOFF_BODY,
   setUp,
   start,

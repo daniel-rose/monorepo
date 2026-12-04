@@ -38,6 +38,10 @@ const SEEDED: NoteEvent[] = [
 
 const seeded = (): Note[] => noteLog.replay(SEEDED)
 
+// A writer as baton makes it, the only kind the log reads from disk.
+const WRITER = 'a1b2c3d49f3e2d1c'
+const stored = (number: number): string => noteLog.noteId(WRITER, number)
+
 describe('noteLog.replay', () => {
   it('applies a change that sorts before its note once the note comes', () => {
     // A clock set back after the add: the drop's file name sorts first.
@@ -168,19 +172,30 @@ describe('noteLog.replay', () => {
 
 describe('noteLog.parseEvent', () => {
   it('round-trips a change', () => {
-    for (const event of [...SEEDED, change('team', 'a1b2c3-1')]) {
+    const events = [
+      add(stored(1), 'Use pnpm.'),
+      add(stored(2), 'Tests run headless.', 'suggested'),
+      change('team', stored(1)),
+    ]
+    for (const event of events) {
       expect(noteLog.parseEvent(noteLog.serialize(event))).toEqual(event)
     }
   })
 
+  const id = stored(1)
   it.each([
     ['not JSON', '{'],
-    ['another version', '{"version":2,"op":"drop","id":"a-1","at":"t"}'],
-    ['an unknown op', '{"version":1,"op":"edit","id":"a-1","at":"t"}'],
+    ['another version', `{"version":2,"op":"drop","id":"${id}","at":"t"}`],
+    ['an unknown op', `{"version":1,"op":"edit","id":"${id}","at":"t"}`],
     ['a bad id', '{"version":1,"op":"drop","id":"../x","at":"t"}'],
+    // A label is never the whole id of another note.
+    [
+      'a writer baton never makes',
+      '{"version":1,"op":"drop","id":"a1b2c3-1","at":"t"}',
+    ],
     [
       'an add without origin',
-      '{"version":1,"op":"add","id":"a-1","text":"x","at":"t"}',
+      `{"version":1,"op":"add","id":"${id}","text":"x","at":"t"}`,
     ],
   ])('refuses %s', (_, text) => {
     expect(noteLog.parseEvent(text)).toBeUndefined()
@@ -190,20 +205,20 @@ describe('noteLog.parseEvent', () => {
   // along, or one edited by hand, is held to the same bounds.
   const token = `${'gh' + 'p'}_${'a1B2c3D4e5'.repeat(4)}`
   it.each([
-    ['a note longer than 200 characters', add('a-1', 'x'.repeat(201))],
-    ['a note with a credential', add('a-1', `Use ${token}.`)],
-    ['an empty note', add('a-1', '   ')],
+    ['a note longer than 200 characters', add(id, 'x'.repeat(201))],
+    ['a note with a credential', add(id, `Use ${token}.`)],
+    ['an empty note', add(id, '   ')],
     [
       'a suggestion without a quote',
-      { ...add('a-1', 'Use pnpm.'), origin: 'suggested' as const },
+      { ...add(id, 'Use pnpm.'), origin: 'suggested' as const },
     ],
     [
       'a suggestion with a short quote',
-      { ...add('a-1', 'Use pnpm.', 'suggested'), quote: 'use pnpm' },
+      { ...add(id, 'Use pnpm.', 'suggested'), quote: 'use pnpm' },
     ],
     [
       'a suggestion with a credential in its quote',
-      { ...add('a-1', 'Use pnpm.', 'suggested'), quote: `token ${token}` },
+      { ...add(id, 'Use pnpm.', 'suggested'), quote: `token ${token}` },
     ],
   ])('refuses %s', (_, event) => {
     expect(noteLog.parseEvent(noteLog.serialize(event))).toBeUndefined()
@@ -212,13 +227,14 @@ describe('noteLog.parseEvent', () => {
 
 describe('noteLog names and numbers', () => {
   it('names a change by time, session and number, sortable', () => {
-    const first = noteLog.fileName(1_000, 'a1b2c3', 2)
-    const later = noteLog.fileName(20_000, 'a1b2c3', 1)
+    const first = noteLog.fileName(1_000, WRITER, 2)
+    const later = noteLog.fileName(20_000, WRITER, 1)
 
-    expect(first).toBe('00000000001000-a1b2c3-000002.json')
+    expect(first).toBe('00000000001000-a1b2c3d49f3e2d1c-000002.json')
     expect([later, first].sort()).toEqual([first, later])
     expect(noteLog.isLogFile(first)).toBe(true)
     expect(noteLog.isLogFile('notes.json')).toBe(false)
+    expect(noteLog.isLogFile(noteLog.fileName(1_000, 'a1b2c3', 2))).toBe(false)
   })
 
   it('makes a writer of the session id and a random value', () => {
@@ -267,15 +283,16 @@ describe('noteLog names and numbers', () => {
 
   it('goes on after the numbers a writer used', () => {
     const names = [
-      noteLog.fileName(1, 'a1b2c3', 4),
-      noteLog.fileName(2, 'f9e8d7', 9),
+      noteLog.fileName(1, WRITER, 4),
+      noteLog.fileName(2, 'f9e8d7c6b5a49382', 9),
     ]
+    const events = [add(stored(1), 'Use pnpm.'), add(stored(2), 'Squash.')]
 
-    expect(noteLog.lastNumbers(names, SEEDED, 'a1b2c3')).toEqual({
+    expect(noteLog.lastNumbers(names, events, WRITER)).toEqual({
       note: 2,
       event: 4,
     })
-    expect(noteLog.lastNumbers(names, SEEDED, 'zzzzzz')).toEqual({
+    expect(noteLog.lastNumbers(names, events, 'zzzzzz')).toEqual({
       note: 0,
       event: 0,
     })

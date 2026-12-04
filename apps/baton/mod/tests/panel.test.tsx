@@ -4,7 +4,7 @@ import batonEngine from './batonEngine'
 
 const { root, setUp, start, baton, context, seedNotes, notesOnDisk } =
   batonEngine
-const { teamFiles } = batonEngine
+const { teamFiles, otherId } = batonEngine
 
 const PANE = {
   plugin: 'baton',
@@ -31,7 +31,7 @@ const seeded = (...notes: ReturnType<typeof note>[]) => seedNotes(notes)
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`approves a suggestion by its button (${surface})`, async ($, on) => {
     setUp(on, {
-      files: seeded(note('f9e8d7-1', 'Use pnpm, not npm.', 'suggested')),
+      files: seeded(note(otherId(1), 'Use pnpm, not npm.', 'suggested')),
     })
     await start($)
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -43,7 +43,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     await ui.press({ key: 'approve-f9e8d7-1' })
 
-    expect(await context($)).toContain('- [#f9e8d7-1] Use pnpm, not npm.')
+    expect(await context($)).toContain(`- [#${otherId(1)}] Use pnpm, not npm.`)
     expect((await ui.find({ type: 'Text', text: /übernommen/ }))?.text).toBe(
       'Vorschlag #f9e8d7-1 übernommen.'
     )
@@ -52,7 +52,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
   test(`discards a suggestion by its button (${surface})`, async ($, on) => {
     const disk = setUp(on, {
-      files: seeded(note('f9e8d7-1', 'Use pnpm, not npm.', 'suggested')),
+      files: seeded(note(otherId(1), 'Use pnpm, not npm.', 'suggested')),
     })
     await start($)
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -69,8 +69,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`deletes a note and moves one to the team (${surface})`, async ($, on) => {
     const disk = setUp(on, {
       files: seeded(
-        note('f9e8d7-1', 'Squash merges only.', 'active'),
-        note('f9e8d7-2', 'Tests run headless.', 'active')
+        note(otherId(1), 'Squash merges only.', 'active'),
+        note(otherId(2), 'Tests run headless.', 'active')
       ),
     })
     await start($)

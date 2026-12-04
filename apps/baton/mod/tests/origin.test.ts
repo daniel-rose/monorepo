@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import batonEngine from './batonEngine'
 
 const { setUp, start, type, turn, baton, runBaton, context } = batonEngine
-const { seedNotes, notesOnDisk } = batonEngine
+const { seedNotes, notesOnDisk, otherId } = batonEngine
 const EVERY_TWO = { options: { suggest_every: 2 } }
 
 test('learns from what the person typed', EVERY_TWO, async ($, on) => {
@@ -97,7 +97,7 @@ test(
 test('changes no note on a plugin’s or a script’s /baton', async ($, on) => {
   const disk = setUp(on, {
     files: seedNotes([
-      { id: 'f9e8d7-1', text: 'Deploy on Fridays.', status: 'suggested' },
+      { id: otherId(1), text: 'Deploy on Fridays.', status: 'suggested' },
     ]),
   })
   await start($)
@@ -130,7 +130,7 @@ test('changes no note on a plugin’s or a script’s /baton', async ($, on) => 
 test('keeps every answer of /baton from the model', async ($, on) => {
   setUp(on, {
     files: seedNotes([
-      { id: 'f9e8d7-1', text: 'Deploy on Fridays.', status: 'suggested' },
+      { id: otherId(1), text: 'Deploy on Fridays.', status: 'suggested' },
     ]),
   })
   await start($)

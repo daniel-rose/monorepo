@@ -16,9 +16,14 @@ import type { Note, NoteError, NoteEvent, NoteOrigin } from './types'
 // same session still write under names of their own. A note's id is its
 // writer and that writer's number; it is shown by its label, the shortest
 // form (from six characters) no other note shares: `a1b2c3-1`.
+//
+// What is read from disk holds to the writer baton makes, sixteen
+// characters: a label is then never the whole id of another note, not even
+// of one a file the repository brought along adds (`a1b2c3-1`).
 
-const NAME = /^(\d{14})-([a-z0-9]{1,32})-(\d{6,})\.json$/
+const NAME = /^(\d{14})-([a-z0-9]{16})-(\d{6,})\.json$/
 const NOTE_ID = /^([a-z0-9]{1,32})-([1-9]\d{0,8})$/
+const STORED_ID = /^[a-z0-9]{16}-[1-9]\d{0,8}$/
 const OPS: readonly string[] = ['add', 'approve', 'drop', 'team']
 const ORIGINS: readonly string[] = ['user', 'suggested'] satisfies NoteOrigin[]
 const WRITER_PART = 8
@@ -90,7 +95,7 @@ const parseEvent = (text: string): NoteEvent | undefined => {
       typeof value['op'] !== 'string' ||
       !OPS.includes(value['op']) ||
       typeof value['id'] !== 'string' ||
-      !NOTE_ID.test(value['id']) ||
+      !STORED_ID.test(value['id']) ||
       typeof value['at'] !== 'string'
     ) {
       return undefined
@@ -135,8 +140,9 @@ const applyChange = (notes: Map<string, Note>, change: Change): void => {
 // The notes the changes come to, in the order given (sorted by file name).
 // The rules hold however the changes interleave: an id counts once, a text
 // once (a typed note over an open suggestion of the same words), and a
-// suggestion beyond LIMITS.openSuggestionsMax open ones is not taken. A change of a note that is gone changes nothing. A change that
-// sorts before the note it changes (a clock set back) waits for it.
+// suggestion beyond LIMITS.openSuggestionsMax open ones is not taken. A
+// change of a note that is gone changes nothing. A change that sorts before
+// the note it changes (a clock set back) waits for it.
 const replay = (events: readonly NoteEvent[]): Note[] => {
   const notes = new Map<string, Note>()
   const seen = new Set<string>()

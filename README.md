@@ -24,7 +24,7 @@ The repository is also a Claude Code plugin marketplace, [`.claude-plugin/market
 | [ccprofile](./apps/ccprofile#choosing-the-account-by-rate-limits) | Records the rate limits of the account a session runs on, for ccprofile's account choice, and adds `/ccprofile-switch`. With ccprofile, install it per profile as its README describes |
 | [ctxmeter](./apps/ctxmeter) | Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction |
 | [usagemeter](./apps/usagemeter) | Shows the account's rate-limit windows in the status line: how much of each is used and when it resets |
-| [baton](./apps/baton) | Structured handoffs over the built-in compaction, and project notes learned only from what you type, injected only after you approve them |
+| [baton](./apps/baton) | Structured handoffs over the built-in compaction, and project notes from what you type; a note the model suggests counts only once you approve it |
 
 ```bash
 claude plugin marketplace add daniel-rose/monorepo

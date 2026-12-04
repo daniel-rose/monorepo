@@ -23,7 +23,7 @@
     {
       "name": "baton",
       "source": "./apps/baton/mod",
-      "description": "Structured handoffs over the built-in compaction, and project notes learned only from what you type, injected only after you approve them."
+      "description": "Structured handoffs over the built-in compaction, and project notes from what you type; a note the model suggests counts only once you approve it."
     }
   ]
 }

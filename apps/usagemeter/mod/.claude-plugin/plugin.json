@@ -1,0 +1,14 @@
+{
+  "name": "usagemeter",
+  "version": "0.0.0",
+  "description": "Shows the account's rate-limit windows in the status line: how much of each is used and when it resets.",
+  "author": {
+    "name": "Daniel Rose"
+  },
+  "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/usagemeter",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "network": {
+    "hosts": []
+  }
+}

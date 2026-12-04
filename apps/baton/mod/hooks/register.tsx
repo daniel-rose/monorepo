@@ -148,7 +148,9 @@ const isUnresolvedEntry = async (
 // Where `segments` below `base` lands once every link of the part that
 // exists is followed; undefined when that is outside `base`, `base` itself,
 // a place baton never touches (paths.isForbidden), or behind an entry that
-// exists but does not resolve.
+// exists but does not resolve. baton's own .baton/ is reached by no link at
+// all: a `.baton` that links to `docs/` would put its ignore file and its
+// notes among the tracked files.
 const place = async (
   $: $,
   base: string,
@@ -160,7 +162,11 @@ const place = async (
     if (await isUnresolvedEntry($, real, segments[depth])) return undefined
     const full = paths.join(real, segments.slice(depth))
     const below = paths.below(full, base)
-    return below === undefined || paths.isForbidden(below) ? undefined : full
+    const isLinkedBaton =
+      segments[0] === STORAGE.dirName && full !== paths.join(base, segments)
+    return below === undefined || paths.isForbidden(below) || isLinkedBaton
+      ? undefined
+      : full
   }
   return undefined
 }

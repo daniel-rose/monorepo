@@ -238,27 +238,30 @@ test('refuses a team folder that links into .baton/', async ($, on) => {
   expect(await baton($, 'remember list')).toBe(STILL_THERE)
 })
 
-test(
-  'refuses a team folder in the folder .baton links to',
-  { options: { team_notes_path: 'data/team' } },
-  async ($, on) => {
-    // .baton is a link to data/ inside the repository, which then holds the
-    // personal notes.
-    const disk = setUp(on, {
-      links: { [`${root}/.baton`]: `${root}/data` },
-      files: { [`${root}/data/.gitignore`]: '*\n' },
-    })
-    await withNote($)
+test('writes nothing through a .baton link inside the project', async ($, on) => {
+  // .baton links to docs/, which Git tracks: its ignore file, the notes
+  // and the handoff would land among the team's files.
+  const disk = setUp(on, {
+    links: { [`${root}/.baton`]: `${root}/docs` },
+    files: { [`${root}/docs/guide.md`]: '# Guide\n' },
+  })
+  await start($)
 
-    expect(await toTeam($)).toBe(IN_BATON)
-    expect(
-      [...disk.files.keys()].filter(path =>
-        path.startsWith(`${root}/data/team`)
-      )
-    ).toEqual([])
-    expect(await baton($, 'remember list')).toBe(STILL_THERE)
-  }
-)
+  expect(await baton($, 'remember Squash merges only.')).toBe(
+    'baton: Fehler, Details im Debug-Log (claude --debug).'
+  )
+  await $.session.compact({
+    trigger: 'manual',
+    messages: [
+      { role: 'user', text: 'Build baton.', toolUses: [], handle: 'h1' },
+    ],
+  })
+
+  expect(
+    [...disk.files.keys()].filter(path => path.includes('/docs/'))
+  ).toEqual([`${root}/docs/guide.md`])
+  expect(disk.logs.join('\n')).toContain('refused to write .baton/.gitignore')
+})
 
 test('writes nothing to .baton/ where its ignore file cannot be placed', async ($, on) => {
   const disk = setUp(on, {

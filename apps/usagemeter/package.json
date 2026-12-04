@@ -1,6 +1,6 @@
 {
   "name": "@daniel-rose/usagemeter",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Claude Code mod: shows the account's rate-limit windows and their resets in the status line.",
   "license": "MIT",

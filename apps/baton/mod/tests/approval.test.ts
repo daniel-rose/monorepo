@@ -113,11 +113,9 @@ test(
     await start($)
     await learn($, disk)
 
-    expect(notesOnDisk(disk).map(({ id, text }) => `${id} ${text}`)).toEqual([
-      'a1b2c3-1 One.',
-      'a1b2c3-2 Two.',
-      'a1b2c3-3 Three.',
-    ])
+    expect(
+      notesOnDisk(disk).map(({ label, text }) => `${label} ${text}`)
+    ).toEqual(['a1b2c3-1 One.', 'a1b2c3-2 Two.', 'a1b2c3-3 Three.'])
   }
 )
 
@@ -220,7 +218,7 @@ test('keeps a note another session writes at the same moment', async ($, on) => 
   )
   expect(
     notesOnDisk(disk)
-      .map(({ id, text }) => `${id} ${text}`)
+      .map(({ label, text }) => `${label} ${text}`)
       .sort()
   ).toEqual([
     'a1b2c3-1 Squash merges only.',
@@ -257,16 +255,34 @@ test('a dropped note is withdrawn from the context', async ($, on) => {
   )
 })
 
-test('goes on after its own numbers once a reload lost the count', async ($, on) => {
+test('keeps both notes of two processes that resumed one session', async ($, on) => {
+  // The other terminal (writer a1b2c3d4zzzzzzzz) wrote its note 1 as this
+  // one writes its own: the same session part and the same number.
   const disk = setUp(on, {
     files: seedNotes([
-      { id: 'a1b2c3-4', text: 'Earlier in this session.', status: 'active' },
+      {
+        id: 'a1b2c3d4zzzzzzzz-1',
+        text: 'From the other terminal.',
+        status: 'active',
+      },
     ]),
   })
   await start($)
 
-  expect(await baton($, 'remember Later in this session.')).toBe(
-    'Notiz #a1b2c3-5 gespeichert.'
+  // Both labels grow until they differ: one character past the session id.
+  expect(await baton($, 'remember From this terminal.')).toMatch(
+    /^Notiz #a1b2c3d4[0-9a-f]-1 gespeichert\.$/
   )
-  expect(notesOnDisk(disk)).toHaveLength(2)
+  const notes = notesOnDisk(disk)
+  expect(notes.map(({ text }) => text)).toEqual([
+    'From the other terminal.',
+    'From this terminal.',
+  ])
+  expect(notes[0]?.label).toBe('a1b2c3d4z-1')
+  expect(await baton($, 'remember drop a1b2c3d4z-1')).toBe(
+    '#a1b2c3d4z-1 gelöscht.'
+  )
+  expect(notesOnDisk(disk).map(({ text }) => text)).toEqual([
+    'From this terminal.',
+  ])
 })

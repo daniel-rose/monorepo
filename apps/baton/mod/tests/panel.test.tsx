@@ -80,7 +80,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.press({ key: 'team-f9e8d7-2' })
 
     expect(teamFiles(disk)).toEqual([
-      '20261201-100000-a1b2c3-2-tests-run-headless.md: - Tests run headless.\n',
+      '20261201-100000-a1b2c3d4~-2-tests-run-headless.md: - Tests run headless.\n',
     ])
     expect(await baton($, 'remember list')).toBe(
       'Keine Notizen und keine Vorschläge.'

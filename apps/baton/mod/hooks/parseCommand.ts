@@ -5,7 +5,7 @@ import type { BatonCommand } from './types'
 const BARE = [COMMAND.now, COMMAND.save, COMMAND.resume] as const
 // A note id as `/baton remember list` shows it (`a1b2c3-1`), with or
 // without its `#`, in any case.
-const BY_ID = /^(ok|drop|team) #?([a-z0-9]{1,12}-[1-9]\d{0,8})$/i
+const BY_ID = /^(ok|drop|team) #?([a-z0-9]{1,32}-[1-9]\d{0,8})$/i
 
 const isBare = (word: string): word is (typeof BARE)[number] =>
   (BARE as readonly string[]).includes(word)

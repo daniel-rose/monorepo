@@ -33,7 +33,11 @@ const contextBlock = (input: {
   if (input.active.length === 0 && input.team.length === 0) return undefined
   const parts: string[] = [PROMPTS.contextIntro]
   if (input.active.length > 0) {
-    parts.push('', PROMPTS.personalHeading, ...input.active.map(item))
+    parts.push(
+      '',
+      PROMPTS.personalHeading,
+      ...input.active.map(note => item({ id: note.label, text: note.text }))
+    )
   }
   if (input.team.length > 0) {
     parts.push(

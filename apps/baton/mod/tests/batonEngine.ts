@@ -309,12 +309,19 @@ const notesOnDisk = (disk: Disk, root = ROOT): Note[] => {
 // The team notes folder (team_notes_path's default).
 const teamDir = (root = ROOT) => `${root}/docs/baton`
 
+// This session's writer: its id's first eight characters and eight random
+// ones (crypto.randomUUID), shown as `a1b2c3d4~` so a test can name it.
+// A seeded writer of the same session uses letters past `f` (`zzzzzzzz`),
+// which no random part has.
+const masked = (text: string | undefined): string =>
+  (text ?? '').replace(/a1b2c3d4[0-9a-f]{8}/g, 'a1b2c3d4~')
+
 // The files in the team folder, `name: text`, in name order.
 const teamFiles = (disk: Disk, root = ROOT): string[] => {
   const prefix = `${teamDir(root)}/`
   return [...disk.files.entries()]
     .filter(([path]) => path.startsWith(prefix))
-    .map(([path, text]) => `${path.slice(prefix.length)}: ${text}`)
+    .map(([path, text]) => masked(`${path.slice(prefix.length)}: ${text}`))
     .sort()
 }
 
@@ -333,6 +340,7 @@ const batonEngine = {
   notesOnDisk,
   teamDir,
   teamFiles,
+  masked,
 } as const
 
 export default batonEngine

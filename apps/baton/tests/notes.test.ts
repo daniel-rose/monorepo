@@ -139,12 +139,51 @@ describe('noteLog names and numbers', () => {
     expect(noteLog.isLogFile('notes.json')).toBe(false)
   })
 
-  it('takes the session tag from the id', () => {
-    expect(noteLog.sessionTag('A1B2C3D4-E5F6-7890')).toBe('a1b2c3')
-    expect(noteLog.sessionTag('---')).toBe('x')
+  it('makes a writer of the session id and a random value', () => {
+    expect(
+      noteLog.writerOf(
+        'A1B2C3D4-E5F6-7890',
+        '9F3E2D1C-0000-4000-8000-000000000000'
+      )
+    ).toBe('a1b2c3d49f3e2d1c')
+    expect(noteLog.writerOf('---', '')).toBe('xxxxxxxx00000000')
   })
 
-  it('goes on after the numbers a session used', () => {
+  it('labels a note by six characters of its writer', () => {
+    const labels = noteLog.labels(['a1b2c3d49f3e2d1c-1', 'f9e8d7c6b5a49382-1'])
+
+    expect([...labels.values()]).toEqual(['a1b2c3-1', 'f9e8d7-1'])
+  })
+
+  it('lengthens the labels of two writers that start alike', () => {
+    // Two processes of the same session (resumed twice): the same session
+    // part, another random part.
+    const labels = noteLog.labels([
+      'a1b2c3d49f3e2d1c-1',
+      'a1b2c3d47b6a5948-1',
+      'a1b2c3d49f3e2d1c-2',
+    ])
+
+    expect([...labels.values()]).toEqual([
+      'a1b2c3d49-1',
+      'a1b2c3d47-1',
+      'a1b2c3-2',
+    ])
+  })
+
+  it('keeps both notes of two writers that start alike', () => {
+    const notes = noteLog.replay([
+      add('a1b2c3d49f3e2d1c-1', 'From the first terminal.'),
+      add('a1b2c3d47b6a5948-1', 'From the second terminal.'),
+    ])
+
+    expect(notes.map(({ label, text }) => `${label} ${text}`)).toEqual([
+      'a1b2c3d49-1 From the first terminal.',
+      'a1b2c3d47-1 From the second terminal.',
+    ])
+  })
+
+  it('goes on after the numbers a writer used', () => {
     const names = [
       noteLog.fileName(1, 'a1b2c3', 4),
       noteLog.fileName(2, 'f9e8d7', 9),
@@ -160,13 +199,27 @@ describe('noteLog names and numbers', () => {
     })
   })
 
-  it('says why a change does not apply', () => {
-    const notes = seeded()
+  it('finds a note by label or id, or says why a change does not apply', () => {
+    const notes = noteLog.replay([
+      add('a1b2c3d49f3e2d1c-1', 'Use pnpm.'),
+      add('a1b2c3d49f3e2d1c-2', 'Tests run headless.', 'suggested'),
+    ])
 
-    expect(noteLog.refusal(notes, 'approve', 'a1b2c3-1')).toBe('not-suggested')
-    expect(noteLog.refusal(notes, 'team', 'a1b2c3-2')).toBe('not-active')
-    expect(noteLog.refusal(notes, 'drop', 'zz-9')).toBe('not-found')
-    expect(noteLog.refusal(notes, 'drop', 'a1b2c3-2')).toBeUndefined()
+    expect(noteLog.resolve(notes, 'approve', 'a1b2c3-1')).toEqual({
+      error: 'not-suggested',
+    })
+    expect(noteLog.resolve(notes, 'team', 'A1B2C3-2')).toEqual({
+      error: 'not-active',
+    })
+    expect(noteLog.resolve(notes, 'drop', 'zz-9')).toEqual({
+      error: 'not-found',
+    })
+    expect(noteLog.resolve(notes, 'drop', 'a1b2c3-2')).toMatchObject({
+      note: { id: 'a1b2c3d49f3e2d1c-2' },
+    })
+    expect(noteLog.resolve(notes, 'drop', 'a1b2c3d49f3e2d1c-1')).toMatchObject({
+      note: { label: 'a1b2c3-1' },
+    })
     expect(noteLog.isKnown(notes, '  use   PNPM. ')).toBe(true)
   })
 })

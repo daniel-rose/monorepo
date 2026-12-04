@@ -11,9 +11,12 @@ export type NoteOrigin = 'user' | 'suggested'
 export type NoteStatus = 'suggested' | 'active'
 
 export type Note = {
-  // The session that added it (the first characters of its id) and its
-  // number there, `a1b2c3-1`: no two sessions ever hand out the same one.
+  // The writer that added it (one Claude Code process: its session id's
+  // first characters and random ones) and its number there: unique.
   id: string
+  // How the person sees and names it: the shortest form no other note
+  // shares, from six characters of the writer, `a1b2c3-1`.
+  label: string
   text: string
   origin: NoteOrigin
   status: NoteStatus
@@ -43,7 +46,9 @@ export type Session = {
   // engine skips the calling plugin's own `session.compact` hook.
   isCompacting: boolean
   deltas: Delta[]
-  // The last note number and the last change file number this session
+  // This process's writer, '' until it first writes (noteLog.writerOf).
+  writer: string
+  // The last note number and the last change file number this writer
   // handed out; 0 until it reads them from the notes log.
   noteSeq: number
   eventSeq: number

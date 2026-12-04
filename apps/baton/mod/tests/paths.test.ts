@@ -3,20 +3,20 @@ import { expect, test } from 'claude-code/testing'
 import batonEngine from './batonEngine'
 
 const { root, setUp, start, baton, notesDir, notesOnDisk } = batonEngine
-const { teamDir, teamFiles } = batonEngine
+const { teamDir, teamFiles, masked } = batonEngine
 
 const ID = 'a1b2c3-1'
 const TEAM = teamDir()
 // The session wrote its note as change 1: the team file is its number 2.
-const MOVED_NAME = '20261201-100000-a1b2c3-2-squash-merges-only.md'
+const MOVED_NAME = '20261201-100000-a1b2c3d4~-2-squash-merges-only.md'
 
 const withNote = async ($: Parameters<typeof start>[0]): Promise<void> => {
   await start($)
   await baton($, 'remember Squash merges only.')
 }
 
-const toTeam = ($: Parameters<typeof start>[0]) =>
-  baton($, `remember team ${ID}`)
+const toTeam = async ($: Parameters<typeof start>[0]) =>
+  masked(await baton($, `remember team ${ID}`))
 
 const MOVED = `docs/baton/${MOVED_NAME} angelegt (Commit und PR macht ihr selbst):\n- Squash merges only.`
 const STILL_THERE = `Aktiv:\n#${ID} Squash merges only.`
@@ -59,13 +59,16 @@ test('injects every team file, hand-written ones with several items too', async 
   expect(block).not.toContain('Not Markdown')
 })
 
-test('keeps both team notes two sessions add at the same moment', async ($, on) => {
-  // The other session (tag f9e8d7) adds its team note as baton adds its own.
-  const other = `${TEAM}/20261201-100000-f9e8d7-1-tests-run-headless.md`
+test('keeps both team notes two processes of one session add at the same moment', async ($, on) => {
+  // A second terminal resumed the same session: the same session part, the
+  // same number, the same second, the same words. It writes its team note
+  // as baton writes its own, after both checked the name was free.
+  const otherName = '20261201-100000-a1b2c3d4zzzzzzzz-2-squash-merges-only.md'
+  const other = `${TEAM}/${otherName}`
   const disk = setUp(on, {
     onWrite: (path, files) => {
       if (path.startsWith(`${TEAM}/`) && path !== other) {
-        files.set(other, '- Tests run headless.\n')
+        files.set(other, '- Squash merges only.\n')
       }
     },
   })
@@ -73,8 +76,8 @@ test('keeps both team notes two sessions add at the same moment', async ($, on) 
 
   expect(await toTeam($)).toBe(MOVED)
   expect(teamFiles(disk)).toEqual([
+    `${otherName}: - Squash merges only.\n`,
     `${MOVED_NAME}: - Squash merges only.\n`,
-    '20261201-100000-f9e8d7-1-tests-run-headless.md: - Tests run headless.\n',
   ])
 })
 
@@ -281,7 +284,9 @@ test('keeps personal notes in the main checkout of a worktree', async ($, on) =>
 
   await baton($, 'remember Squash merges only.')
 
-  expect(notesOnDisk(disk, '/work/main').map(({ id }) => id)).toEqual([ID])
+  expect(notesOnDisk(disk, '/work/main').map(({ label }) => label)).toEqual([
+    ID,
+  ])
   expect(notesOnDisk(disk)).toEqual([])
 })
 

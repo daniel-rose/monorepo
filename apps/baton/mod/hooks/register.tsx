@@ -64,6 +64,7 @@ const SESSION_INITIAL: Session = {
   suggestRun: null,
   isCompacting: false,
   deltas: [],
+  writer: '',
   noteSeq: 0,
   eventSeq: 0,
 }
@@ -86,7 +87,7 @@ const VIEW_INITIAL: View = {
 const session = atom(
   { plugin: 'baton', key: 'session' } as const,
   SESSION_INITIAL,
-  { shape: 'session-3' }
+  { shape: 'session-4' }
 )
 const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
   shape: 'view-1',
@@ -241,17 +242,32 @@ const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
   return { notes: noteLog.replay(events), names, events }
 }
 
-// Hands out this session's next note number or change file number. The
-// count lives in $.state, so two changes of one session never share one;
-// another session has another tag. After a reload that lost the count, it
-// goes on after what the log holds of this session.
+// This process's writer: made once, from the session id and a random value,
+// and kept in $.state, which a reload keeps and a new process does not. Two
+// processes that resume the same session so still write as two writers.
+const writerOf = async ($: $): Promise<string> => {
+  const current = (await read($, session)).writer
+  if (current !== '') return current
+  const made = noteLog.writerOf(await $.session.id(), crypto.randomUUID())
+  let writer = made
+  await update($, session, value => {
+    writer = value.writer === '' ? made : value.writer
+    return { ...value, writer }
+  })
+  return writer
+}
+
+// Hands out this writer's next note number or change file number. The
+// count lives in $.state, so two changes of one process never share one;
+// another process is another writer. After a reload that lost the count,
+// it goes on after what the log holds of this writer.
 const allocate = async (
   $: $,
   book: NoteBook,
   kind: 'note' | 'event'
-): Promise<{ tag: string; number: number }> => {
-  const tag = noteLog.sessionTag(await $.session.id())
-  const last = noteLog.lastNumbers(book.names, book.events, tag)
+): Promise<{ writer: string; number: number }> => {
+  const writer = await writerOf($)
+  const last = noteLog.lastNumbers(book.names, book.events, writer)
   let number = 0
   await update($, session, value => {
     if (kind === 'note') {
@@ -261,7 +277,7 @@ const allocate = async (
     number = Math.max(value.eventSeq, last.event) + 1
     return { ...value, eventSeq: number }
   })
-  return { tag, number }
+  return { writer, number }
 }
 
 // Adds one change to the log as a file of its own: a new name each time,
@@ -274,8 +290,8 @@ const writeEvent = async (
   event: NoteEvent
 ): Promise<void> => {
   for (let attempt = 0; attempt < LIMITS.eventNameAttempts; attempt += 1) {
-    const { tag, number } = await allocate($, book, 'event')
-    const name = noteLog.fileName(await $.clock.now(), tag, number)
+    const { writer, number } = await allocate($, book, 'event')
+    const name = noteLog.fileName(await $.clock.now(), writer, number)
     const path = await place($, at.main, [...NOTES_DIR, name])
     if (path !== undefined && (await $.fs.exists(path))) continue
     await writeBaton(
@@ -364,8 +380,8 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   if (at === undefined) return ctx.text.memoryOff
   const book = await loadNotes($, at)
   if (noteLog.isKnown(book.notes, words)) return ctx.text.noteKnown
-  const { tag, number } = await allocate($, book, 'note')
-  const id = noteLog.noteId(tag, number)
+  const { writer, number } = await allocate($, book, 'note')
+  const id = noteLog.noteId(writer, number)
   const text = normalizeText(words)
   await writeEvent($, ctx, at, book, {
     version: STORAGE.eventVersion,
@@ -375,8 +391,10 @@ const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
     origin: 'user',
     at: await isoNow($),
   })
-  await queueDelta($, { kind: 'added', id, text })
-  return ctx.text.noteAdded(id)
+  const label =
+    noteLog.labels([...book.notes.map(note => note.id), id]).get(id) ?? id
+  await queueDelta($, { kind: 'added', id: label, text })
+  return ctx.text.noteAdded(label)
 }
 
 // Approves a suggestion or drops a note: one change file, then the change
@@ -391,21 +409,23 @@ const changeNote = async (
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
   const book = await loadNotes($, at)
-  const refused = noteLog.refusal(book.notes, op, id)
-  if (refused !== undefined) return ctx.text.noteErrors[refused](id)
-  const note = book.notes.find(one => one.id === id)
+  const found = noteLog.resolve(book.notes, op, id)
+  if ('error' in found) return ctx.text.noteErrors[found.error](id)
+  const { note } = found
   await writeEvent($, ctx, at, book, {
     version: STORAGE.eventVersion,
     op,
-    id,
+    id: note.id,
     at: await isoNow($),
   })
-  if (note !== undefined && op === 'approve') {
-    await queueDelta($, { kind: 'added', id, text: note.text })
-  } else if (note?.status === 'active') {
-    await queueDelta($, { kind: 'withdrawn', id, text: note.text })
+  if (op === 'approve') {
+    await queueDelta($, { kind: 'added', id: note.label, text: note.text })
+  } else if (note.status === 'active') {
+    await queueDelta($, { kind: 'withdrawn', id: note.label, text: note.text })
   }
-  return op === 'approve' ? ctx.text.noteApproved(id) : ctx.text.noteDropped(id)
+  return op === 'approve'
+    ? ctx.text.noteApproved(note.label)
+    : ctx.text.noteDropped(note.label)
 }
 
 const approve = async ($: $, ctx: Ctx, id: string): Promise<string> =>
@@ -449,8 +469,8 @@ const placeTeam = async (
 }
 
 // Adds a note to the team folder as a file of its own and answers its path
-// below the repository. A name of this session's own (time, tag, number)
-// and never an existing file: two sessions, or two teammates' pull
+// below the repository. A name of this writer's own (time, writer, number)
+// and never an existing file: two processes, or two teammates' pull
 // requests, cannot overwrite each other's note.
 const addTeamNote = async (
   $: $,
@@ -460,8 +480,8 @@ const addTeamNote = async (
   text: string
 ): Promise<string> => {
   for (let attempt = 0; attempt < LIMITS.eventNameAttempts; attempt += 1) {
-    const { tag, number } = await allocate($, book, 'event')
-    const name = teamNotes.fileName(await $.clock.now(), tag, number, text)
+    const { writer, number } = await allocate($, book, 'event')
+    const name = teamNotes.fileName(await $.clock.now(), writer, number, text)
     const path = await place($, at.root, [...segments, name])
     if (path !== undefined && (await $.fs.exists(path))) continue
     await writeBelow(
@@ -484,10 +504,9 @@ const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   const team = await placeTeam($, ctx, at)
   if (typeof team === 'string') return team
   const book = await loadNotes($, at)
-  const refused = noteLog.refusal(book.notes, 'team', id)
-  if (refused !== undefined) return ctx.text.noteErrors[refused](id)
-  const note = book.notes.find(one => one.id === id)
-  if (note === undefined) return ctx.text.noteErrors['not-found'](id)
+  const found = noteLog.resolve(book.notes, 'team', id)
+  if ('error' in found) return ctx.text.noteErrors[found.error](id)
+  const { note } = found
   const isThere = (await loadTeam($, ctx, at)).some(
     item => normalizeText(item).toLowerCase() === note.text.toLowerCase()
   )
@@ -497,7 +516,7 @@ const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   await writeEvent($, ctx, at, book, {
     version: STORAGE.eventVersion,
     op: 'team',
-    id,
+    id: note.id,
     at: await isoNow($),
   })
   const { line } = teamNotes.content(note.text)
@@ -674,11 +693,11 @@ const keepSuggestions = async (
     // Right before the write: a run that `/clear` left behind keeps
     // nothing of what it found.
     if ((await read($, session)).suggestRun !== token) return saved
-    const { tag, number } = await allocate($, book, 'note')
+    const { writer, number } = await allocate($, book, 'note')
     await writeEvent($, ctx, at, book, {
       version: STORAGE.eventVersion,
       op: 'add',
-      id: noteLog.noteId(tag, number),
+      id: noteLog.noteId(writer, number),
       text,
       origin: 'suggested',
       quote,
@@ -1024,18 +1043,18 @@ const register: Register = (on, rawOptions) => {
                 <Text dimColor>{text.noSuggestions}</Text>
               )}
               {shown.suggestions.map(note => (
-                <Box key={`suggestion-${note.id}`} flexDirection='column'>
-                  <Text>{`#${note.id} ${note.text}`}</Text>
+                <Box key={`suggestion-${note.label}`} flexDirection='column'>
+                  <Text>{`#${note.label} ${note.text}`}</Text>
                   <Text dimColor>{`${text.quote}: „${note.quote ?? ''}“`}</Text>
                   <Box flexDirection='row' gap={1}>
                     <Button
-                      key={`approve-${note.id}`}
+                      key={`approve-${note.label}`}
                       label={text.approve}
                       variant='primary'
                       onPress={press(() => approve($, ctx, note.id))}
                     />
                     <Button
-                      key={`discard-${note.id}`}
+                      key={`discard-${note.label}`}
                       label={text.discard}
                       onPress={press(() => drop($, ctx, note.id))}
                     />
@@ -1049,16 +1068,16 @@ const register: Register = (on, rawOptions) => {
               <Text bold>{text.notes}</Text>
               {shown.notes.length === 0 && <Text dimColor>{text.noNotes}</Text>}
               {shown.notes.map(note => (
-                <Box key={`note-${note.id}`} flexDirection='column'>
-                  <Text>{`#${note.id} ${note.text}`}</Text>
+                <Box key={`note-${note.label}`} flexDirection='column'>
+                  <Text>{`#${note.label} ${note.text}`}</Text>
                   <Box flexDirection='row' gap={1}>
                     <Button
-                      key={`delete-${note.id}`}
+                      key={`delete-${note.label}`}
                       label={text.delete}
                       onPress={press(() => drop($, ctx, note.id))}
                     />
                     <Button
-                      key={`team-${note.id}`}
+                      key={`team-${note.label}`}
                       label={text.toTeam}
                       onPress={press(() => toTeam($, ctx, note.id))}
                     />

@@ -4,24 +4,56 @@ import STORAGE from './STORAGE'
 import type { Note, NoteError, NoteEvent, NoteOrigin } from './types'
 
 // The personal notes as a log: one file per change in .baton/notes/, named
-// `<time>-<session>-<number>.json`. A file is written once and never again,
+// `<time>-<writer>-<number>.json`. A file is written once and never again,
 // so two sessions (in two worktrees) writing at once keep both changes:
 // there is nothing to overwrite. The notes are what the changes come to in
 // the order of their names (the time first, zero-padded).
+//
+// The writer is one process of Claude Code: the first characters of its
+// session id and as many random ones, so two processes that resume the
+// same session still write under names of their own. A note's id is its
+// writer and that writer's number; it is shown by its label, the shortest
+// form (from six characters) no other note shares: `a1b2c3-1`.
 
-const NAME = /^(\d{14})-([a-z0-9]{1,12})-(\d{6,})\.json$/
-const NOTE_ID = /^([a-z0-9]{1,12})-([1-9]\d{0,8})$/
+const NAME = /^(\d{14})-([a-z0-9]{1,32})-(\d{6,})\.json$/
+const NOTE_ID = /^([a-z0-9]{1,32})-([1-9]\d{0,8})$/
 const OPS: readonly string[] = ['add', 'approve', 'drop', 'team']
 const ORIGINS: readonly string[] = ['user', 'suggested'] satisfies NoteOrigin[]
+const WRITER_PART = 8
+const LABEL_MIN = 6
 
-// The part of a session id that names it in file names and note ids.
-const sessionTag = (sessionId: string): string =>
-  sessionId
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '')
-    .slice(0, 6) || 'x'
+const clean = (text: string): string =>
+  text.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-const noteId = (tag: string, number: number): string => `${tag}-${number}`
+// A writer from the session id and a random value (`crypto.randomUUID()`).
+const writerOf = (sessionId: string, random: string): string =>
+  `${clean(sessionId).slice(0, WRITER_PART).padEnd(WRITER_PART, 'x')}${clean(random).slice(0, WRITER_PART).padEnd(WRITER_PART, '0')}`
+
+const noteId = (writer: string, number: number): string => `${writer}-${number}`
+
+// The label of each note id: its writer cut to LABEL_MIN characters, longer
+// where two notes would share one, up to the whole writer.
+const labels = (ids: readonly string[]): Map<string, string> => {
+  const result = new Map<string, string>()
+  for (const id of ids) {
+    const match = NOTE_ID.exec(id)
+    const writer = match?.[1] ?? id
+    const number = match?.[2] ?? ''
+    let length = Math.min(LABEL_MIN, writer.length)
+    const clash = (size: number) =>
+      ids.some(other => {
+        if (other === id) return false
+        const found = NOTE_ID.exec(other)
+        return (
+          found?.[2] === number &&
+          found[1]?.slice(0, size) === writer.slice(0, size)
+        )
+      })
+    while (length < writer.length && clash(length)) length += 1
+    result.set(id, `${writer.slice(0, length)}-${number}`)
+  }
+  return result
+}
 
 const fileName = (at: number, tag: string, number: number): string =>
   `${String(Math.max(0, Math.floor(at))).padStart(14, '0')}-${tag}-${String(number).padStart(6, '0')}.json`
@@ -84,6 +116,7 @@ const replay = (events: readonly NoteEvent[]): Note[] => {
       if (isTaken || isOverLimit) continue
       notes.set(event.id, {
         id: event.id,
+        label: event.id,
         text: normalizeText(event.text),
         origin: event.origin,
         // What the person typed is active at once; a suggestion waits.
@@ -101,7 +134,9 @@ const replay = (events: readonly NoteEvent[]): Note[] => {
       notes.delete(event.id)
     }
   }
-  return [...notes.values()]
+  const kept = [...notes.values()]
+  const labelOf = labels(kept.map(note => note.id))
+  return kept.map(note => ({ ...note, label: labelOf.get(note.id) ?? note.id }))
 }
 
 const withStatus = (notes: readonly Note[], status: Note['status']): Note[] =>
@@ -111,35 +146,39 @@ const withStatus = (notes: readonly Note[], status: Note['status']): Note[] =>
 const isKnown = (notes: readonly Note[], text: string): boolean =>
   notes.some(note => keyOf(note.text) === keyOf(text))
 
-// Why `op` cannot change the note `id`, or undefined when it can.
-const refusal = (
+// The note `ref` names, by its label or its whole id, if `op` can change
+// it; else why not.
+const resolve = (
   notes: readonly Note[],
   op: 'approve' | 'drop' | 'team',
-  id: string
-): NoteError | undefined => {
-  const note = notes.find(one => one.id === id)
-  if (note === undefined) return 'not-found'
-  if (op === 'approve' && note.status !== 'suggested') return 'not-suggested'
-  if (op === 'team' && note.status !== 'active') return 'not-active'
-  return undefined
+  ref: string
+): { note: Note } | { error: NoteError } => {
+  const name = ref.toLowerCase()
+  const note = notes.find(one => one.label === name || one.id === name)
+  if (note === undefined) return { error: 'not-found' }
+  if (op === 'approve' && note.status !== 'suggested') {
+    return { error: 'not-suggested' }
+  }
+  if (op === 'team' && note.status !== 'active') return { error: 'not-active' }
+  return { note }
 }
 
-// The highest note number and change file number a session (by its tag)
-// has used, so it goes on after them: after a reload that kept no count.
+// The highest note number and change file number a writer has used, so it
+// goes on after them: after a reload that kept no count.
 const lastNumbers = (
   names: readonly string[],
   events: readonly NoteEvent[],
-  tag: string
+  writer: string
 ): { note: number; event: number } => {
   let note = 0
   let event = 0
   for (const name of names) {
     const match = NAME.exec(name)
-    if (match?.[2] === tag) event = Math.max(event, Number(match[3]))
+    if (match?.[2] === writer) event = Math.max(event, Number(match[3]))
   }
   for (const one of events) {
     const match = NOTE_ID.exec(one.id)
-    if (one.op === 'add' && match?.[1] === tag) {
+    if (one.op === 'add' && match?.[1] === writer) {
       note = Math.max(note, Number(match[2]))
     }
   }
@@ -147,8 +186,9 @@ const lastNumbers = (
 }
 
 const noteLog = {
-  sessionTag,
+  writerOf,
   noteId,
+  labels,
   fileName,
   isLogFile,
   parseEvent,
@@ -156,7 +196,7 @@ const noteLog = {
   replay,
   withStatus,
   isKnown,
-  refusal,
+  resolve,
   lastNumbers,
 }
 

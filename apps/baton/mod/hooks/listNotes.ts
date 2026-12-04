@@ -2,7 +2,7 @@ import noteLog from './noteLog'
 import TEXT from './TEXT'
 import type { Language, Note } from './types'
 
-const line = (note: Note): string => `#${note.id} ${note.text}`
+const line = (note: Note): string => `#${note.label} ${note.text}`
 
 // `/baton remember list`: active notes, then the open suggestions with the
 // quote each rests on.

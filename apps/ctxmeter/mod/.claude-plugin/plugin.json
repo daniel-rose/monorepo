@@ -1,6 +1,6 @@
 {
   "name": "ctxmeter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows how full the context window is as a bar in the status line, with the tokens used and the distance to auto-compaction.",
   "author": {
     "name": "Daniel Rose"

@@ -1,6 +1,6 @@
 {
   "name": "@daniel-rose/ctxmeter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Claude Code mod: shows how full the context window is as a bar in the status line.",
   "license": "MIT",

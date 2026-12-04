@@ -1,3 +1,10 @@
+## @daniel-rose/ctxmeter [1.0.1](https://github.com/daniel-rose/monorepo/compare/@daniel-rose/ctxmeter@1.0.0...@daniel-rose/ctxmeter@1.0.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ctxmeter:** separate the meter from a meter to its left ([#218](https://github.com/daniel-rose/monorepo/issues/218)) ([98f8d41](https://github.com/daniel-rose/monorepo/commit/98f8d417a959c73f504b2a6c0abfbd46980e921c))
+
 # @daniel-rose/ctxmeter 1.0.0 (2026-12-03)
 
 

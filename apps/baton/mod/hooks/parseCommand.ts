@@ -3,7 +3,9 @@ import normalizeText from './normalizeText'
 import type { BatonCommand } from './types'
 
 const BARE = [COMMAND.now, COMMAND.save, COMMAND.resume] as const
-const BY_ID = /^(ok|drop|team) ([1-9]\d{0,8})$/
+// A note id as `/baton remember list` shows it (`a1b2c3-1`), with or
+// without its `#`, in any case.
+const BY_ID = /^(ok|drop|team) #?([a-z0-9]{1,12}-[1-9]\d{0,8})$/i
 
 const isBare = (word: string): word is (typeof BARE)[number] =>
   (BARE as readonly string[]).includes(word)
@@ -14,8 +16,8 @@ const parseRemember = (rest: string): BatonCommand => {
   if (words === COMMAND.list) return { kind: COMMAND.list }
   const byId = BY_ID.exec(words)
   if (byId?.[1] !== undefined && byId[2] !== undefined) {
-    const id = Number(byId[2])
-    switch (byId[1]) {
+    const id = byId[2].toLowerCase()
+    switch (byId[1].toLowerCase()) {
       case COMMAND.ok:
         return { kind: COMMAND.ok, id }
       case COMMAND.drop:

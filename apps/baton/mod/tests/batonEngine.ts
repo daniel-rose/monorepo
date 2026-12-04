@@ -2,7 +2,13 @@ import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { mock } from 'claude-code/testing'
 
+import LIMITS from '../hooks/LIMITS'
+import noteLog from '../hooks/noteLog'
+import type { Note, NoteEvent } from '../hooks/types'
+
 const ROOT = '/work/repo'
+// The session's id; its tag in note ids is `a1b2c3`.
+const SESSION_ID = 'a1b2c3d4-0000-4000-8000-000000000000'
 const NOW = Date.UTC(2026, 11, 1, 10, 0, 0)
 const USAGE = {
   input_tokens: 10,
@@ -41,11 +47,15 @@ type SetUp = {
   links?: Readonly<Record<string, string>>
   // What the suggestion model answers.
   answer?: string
+  // Runs while the suggestion model answers (e.g. a /clear meanwhile).
+  whileAnswering?: () => Promise<void>
   percent?: number
   // Runs before each read: another session writing in between.
   onRead?: (path: string, files: Map<string, string>) => void
   // A write the file system refuses.
   isWriteRefused?: (path: string) => boolean
+  // Runs as each write lands: another session writing at the same moment.
+  onWrite?: (path: string, files: Map<string, string>) => void
   // A read the file system refuses (the file exists).
   isReadRefused?: (path: string) => boolean
   // The main checkout `vcs.detect` names is not there.
@@ -104,6 +114,7 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('prompt.context', (_, e) => ({ blocks: e.blocks }))
   on('session.root', () => ({ value: ROOT }))
+  on('session.id', () => ({ value: SESSION_ID }))
   on('vcs.detect', () =>
     given.isRepo === false
       ? null
@@ -181,6 +192,7 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     if (given.isWriteRefused?.(path) === true) {
       return { deny: `EACCES: ${e.path}` }
     }
+    given.onWrite?.(path, disk.files)
     disk.files.set(path, e.text)
     return { value: undefined }
   })
@@ -192,8 +204,9 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
     disk.logs.push(e.text)
     return { value: undefined }
   })
-  on('model.complete', (_, e) => {
+  on('model.complete', async (_, e) => {
     disk.prompts.push(e.prompt)
+    await given.whileAnswering?.()
     return {
       value: { isAnswered: true, text: given.answer ?? '', usage: USAGE },
     }
@@ -258,7 +271,54 @@ const turn = ($: Engine) =>
     reason: 'answer',
   })
 
-const notesPath = (root = ROOT) => `${root}/.baton/notes.json`
+// The folder of the personal notes' change files.
+const notesDir = (root = ROOT) => `${root}/.baton/notes`
+
+// Change files that add `notes` (a suggestion, or an active typed note),
+// as another session (tag `f9e8d7`) wrote them earlier.
+const seedNotes = (
+  notes: readonly Pick<Note, 'id' | 'text' | 'status'>[],
+  root = ROOT
+): Record<string, string> =>
+  Object.fromEntries(
+    notes.map((note, index) => {
+      const event: NoteEvent = {
+        version: 1,
+        op: 'add',
+        id: note.id,
+        text: note.text,
+        origin: note.status === 'active' ? 'user' : 'suggested',
+        ...(note.status === 'active' ? {} : { quote: 'immer pnpm statt npm' }),
+        at: '2026-11-30T10:00:00.000Z',
+      }
+      const name = noteLog.fileName(NOW - 60_000, 'f9e8d7', index + 1)
+      return [`${notesDir(root)}/${name}`, noteLog.serialize(event)]
+    })
+  )
+
+// The personal notes the change files on disk come to.
+const notesOnDisk = (disk: Disk, root = ROOT): Note[] => {
+  const prefix = `${notesDir(root)}/`
+  const events = [...disk.files.entries()]
+    .filter(([path]) => path.startsWith(prefix))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, text]) => noteLog.parseEvent(text))
+    .filter((event): event is NoteEvent => event !== undefined)
+  return noteLog.replay(events)
+}
+
+// Runs an act that waits on the clock (a team write waits before it checks
+// its line) and moves the clock on until it settles.
+const settling = async <T>(disk: Disk, work: Promise<T>): Promise<T> => {
+  let isDone = false
+  const done = work.finally(() => {
+    isDone = true
+  })
+  for (let step = 0; step < 20 && !isDone; step += 1) {
+    await disk.clock.advance(LIMITS.teamVerifyDelayMs)
+  }
+  return done
+}
 
 // The engine tests' set-up and the acts they drive.
 const batonEngine = {
@@ -270,7 +330,10 @@ const batonEngine = {
   type,
   context,
   turn,
-  notesPath,
+  notesDir,
+  seedNotes,
+  notesOnDisk,
+  settling,
 } as const
 
 export default batonEngine

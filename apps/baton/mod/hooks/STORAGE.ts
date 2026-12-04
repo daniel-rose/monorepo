@@ -3,12 +3,13 @@
 // in the checkout the session runs in.
 const STORAGE = {
   dirName: '.baton',
-  notesFileName: 'notes.json',
+  // The personal notes as a log of changes, one file each (noteLog).
+  notesDirName: 'notes',
   handoffFileName: 'handoff.md',
   // `.baton/.gitignore` ignores the folder itself: no tracked file changes.
   ignoreFileName: '.gitignore',
   ignoreText: '*\n',
-  notesVersion: 1,
+  eventVersion: 1,
   // Never written, whatever a path says: instruction files and the folders
   // that hold settings, hooks, skills and the repository itself.
   forbiddenFileNames: ['claude.md', 'agents.md', 'claude.local.md'],

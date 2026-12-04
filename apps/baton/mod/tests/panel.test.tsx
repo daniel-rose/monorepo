@@ -2,7 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import batonEngine from './batonEngine'
 
-const { root, setUp, start, baton, context, notesPath } = batonEngine
+const { root, setUp, start, baton, context, seedNotes, notesOnDisk } =
+  batonEngine
+const { settling } = batonEngine
 
 const PANE = {
   plugin: 'baton',
@@ -18,22 +20,19 @@ const PANE = {
   },
 } as const
 
-const note = (id: number, text: string, status: 'active' | 'suggested') => ({
+const note = (id: string, text: string, status: 'active' | 'suggested') => ({
   id,
   text,
-  origin: status === 'active' ? 'user' : 'suggested',
   status,
-  ...(status === 'suggested' ? { quote: 'immer pnpm statt npm' } : {}),
-  createdAt: '2026-11-30T10:00:00.000Z',
 })
 
-const seeded = (...notes: ReturnType<typeof note>[]) => ({
-  [notesPath()]: JSON.stringify({ version: 1, nextId: 9, notes }),
-})
+const seeded = (...notes: ReturnType<typeof note>[]) => seedNotes(notes)
 
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`approves a suggestion by its button (${surface})`, async ($, on) => {
-    setUp(on, { files: seeded(note(1, 'Use pnpm, not npm.', 'suggested')) })
+    setUp(on, {
+      files: seeded(note('f9e8d7-1', 'Use pnpm, not npm.', 'suggested')),
+    })
     await start($)
     const ui = await $.ui.mount({ ...PANE, surface })
 
@@ -42,27 +41,25 @@ for (const surface of ['terminal', 'desktop'] as const) {
     )
     expect(await context($)).toBeUndefined()
 
-    await ui.press({ key: 'approve-1' })
+    await ui.press({ key: 'approve-f9e8d7-1' })
 
-    expect(await context($)).toContain('- [#1] Use pnpm, not npm.')
+    expect(await context($)).toContain('- [#f9e8d7-1] Use pnpm, not npm.')
     expect((await ui.find({ type: 'Text', text: /übernommen/ }))?.text).toBe(
-      'Vorschlag #1 übernommen.'
+      'Vorschlag #f9e8d7-1 übernommen.'
     )
     await ui.unmount()
   })
 
   test(`discards a suggestion by its button (${surface})`, async ($, on) => {
     const disk = setUp(on, {
-      files: seeded(note(1, 'Use pnpm, not npm.', 'suggested')),
+      files: seeded(note('f9e8d7-1', 'Use pnpm, not npm.', 'suggested')),
     })
     await start($)
     const ui = await $.ui.mount({ ...PANE, surface })
 
-    await ui.press({ key: 'discard-1' })
+    await ui.press({ key: 'discard-f9e8d7-1' })
 
-    expect(JSON.parse(disk.files.get(notesPath()) ?? '{}')).toMatchObject({
-      notes: [],
-    })
+    expect(notesOnDisk(disk)).toEqual([])
     expect((await ui.find({ type: 'Text', text: /Keine offenen/ }))?.text).toBe(
       'Keine offenen Vorschläge.'
     )
@@ -72,15 +69,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`deletes a note and moves one to the team (${surface})`, async ($, on) => {
     const disk = setUp(on, {
       files: seeded(
-        note(1, 'Squash merges only.', 'active'),
-        note(2, 'Tests run headless.', 'active')
+        note('f9e8d7-1', 'Squash merges only.', 'active'),
+        note('f9e8d7-2', 'Tests run headless.', 'active')
       ),
     })
     await start($)
     const ui = await $.ui.mount({ ...PANE, surface })
 
-    await ui.press({ key: 'delete-1' })
-    await ui.press({ key: 'team-2' })
+    await ui.press({ key: 'delete-f9e8d7-1' })
+    // The team write waits before it checks its line: the clock moves on.
+    await settling(disk, ui.press({ key: 'team-f9e8d7-2' }))
 
     expect(disk.files.get(`${root}/docs/claude-notes.md`)).toBe(
       '- Tests run headless.\n'

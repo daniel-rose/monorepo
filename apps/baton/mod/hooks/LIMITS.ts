@@ -16,9 +16,14 @@ const LIMITS = {
   autoCompactCooldown: 2,
   suggestMaxTokens: 1_000,
   suggestTimeoutMs: 60_000,
-  // How often an edit of the personal notes runs again on what another
-  // session wrote in between, before it gives up.
-  notesWriteAttempts: 3,
+  // The team notes file is one Markdown file another session may write at
+  // the same moment: after a write baton waits this long, reads it again
+  // and appends its line again if it is gone, at most this often.
+  teamVerifyDelayMs: 300,
+  teamWriteAttempts: 3,
+  // Names a change file may take before baton gives up: a name is taken
+  // only where two sessions share their tag and a number at once.
+  eventNameAttempts: 3,
 } as const
 
 export default LIMITS

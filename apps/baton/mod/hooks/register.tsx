@@ -11,8 +11,8 @@ import LIMITS from './LIMITS'
 import listNotes from './listNotes'
 import newMessagesText from './newMessagesText'
 import normalizeText from './normalizeText'
+import noteLog from './noteLog'
 import noteProblem from './noteProblem'
-import notesFile from './notesFile'
 import OPTIONS from './OPTIONS'
 import parseCommand from './parseCommand'
 import parseSuggestions from './parseSuggestions'
@@ -31,7 +31,8 @@ import type {
   Delta,
   Handoff,
   Language,
-  NotesFile,
+  Note,
+  NoteEvent,
   Options,
   Session,
   View,
@@ -63,6 +64,8 @@ const SESSION_INITIAL: Session = {
   suggestRun: null,
   isCompacting: false,
   deltas: [],
+  noteSeq: 0,
+  eventSeq: 0,
 }
 
 const VIEW_INITIAL: View = {
@@ -83,7 +86,7 @@ const VIEW_INITIAL: View = {
 const session = atom(
   { plugin: 'baton', key: 'session' } as const,
   SESSION_INITIAL,
-  { shape: 'session-2' }
+  { shape: 'session-3' }
 )
 const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
   shape: 'view-1',
@@ -185,7 +188,7 @@ const writeBaton = async (
   $: $,
   ctx: Ctx,
   base: string,
-  fileName: string,
+  inBaton: readonly string[],
   content: string
 ): Promise<string> => {
   const ignore = [STORAGE.dirName, STORAGE.ignoreFileName]
@@ -199,43 +202,92 @@ const writeBaton = async (
   } else if (!ignoresAll(await $.fs.read(ignorePath))) {
     // An ignore file that no longer ignores the folder protects nothing.
     $.ui.toast(ctx.text.ignoreIneffective(ignore.join('/')))
-    throw new Error(`${ignore.join('/')} has no line "*"`)
+    throw new Error(`${ignore.join('/')} does not end in the rule "*"`)
   }
-  return writeBelow($, base, [STORAGE.dirName, fileName], content)
+  return writeBelow($, base, [STORAGE.dirName, ...inBaton], content)
 }
 
 // --- Notes --------------------------------------------------------------
 
-const NOTES = [STORAGE.dirName, STORAGE.notesFileName]
+const NOTES_DIR = [STORAGE.dirName, STORAGE.notesDirName]
 const HANDOFF = [STORAGE.dirName, STORAGE.handoffFileName]
 
-// The personal notes, an empty file while there is none, or undefined for
-// one baton cannot read, which it then leaves untouched.
-const loadNotes = async (
-  $: $,
-  ctx: Ctx,
-  at: Place
-): Promise<NotesFile | undefined> => {
-  const raw = await readBelow($, at.main, NOTES)
-  if (raw === undefined) return notesFile.empty()
-  const file = notesFile.parse(raw)
-  if (file === undefined) $.ui.toast(ctx.text.notesUnreadable(NOTES.join('/')))
-  return file
+// The personal notes and the log they come from (noteLog).
+type NoteBook = { notes: Note[]; names: string[]; events: NoteEvent[] }
+
+// Reads the changes in .baton/notes/ of the main checkout, in the order of
+// their names, and what they come to. A change file baton cannot read, or
+// one that is a link, is left out and logged.
+const loadNotes = async ($: $, at: Place): Promise<NoteBook> => {
+  const dir = await place($, at.main, NOTES_DIR)
+  if (dir === undefined) {
+    throw new Error(`refused to read ${NOTES_DIR.join('/')}`)
+  }
+  if (!(await $.fs.exists(dir))) return { notes: [], names: [], events: [] }
+  const names = (await $.fs.list(dir))
+    .filter(entry => entry.kind === 'file' && noteLog.isLogFile(entry.name))
+    .map(entry => entry.name)
+    .sort()
+  const events: NoteEvent[] = []
+  for (const name of names) {
+    const raw = await readBelow($, at.main, [...NOTES_DIR, name])
+    const event = raw === undefined ? undefined : noteLog.parseEvent(raw)
+    if (event === undefined) {
+      $.ui.log(`baton: left out ${name}`, { to: 'debug' })
+    } else {
+      events.push(event)
+    }
+  }
+  return { notes: noteLog.replay(events), names, events }
 }
 
-const saveNotes = async (
+// Hands out this session's next note number or change file number. The
+// count lives in $.state, so two changes of one session never share one;
+// another session has another tag. After a reload that lost the count, it
+// goes on after what the log holds of this session.
+const allocate = async (
+  $: $,
+  book: NoteBook,
+  kind: 'note' | 'event'
+): Promise<{ tag: string; number: number }> => {
+  const tag = noteLog.sessionTag(await $.session.id())
+  const last = noteLog.lastNumbers(book.names, book.events, tag)
+  let number = 0
+  await update($, session, value => {
+    if (kind === 'note') {
+      number = Math.max(value.noteSeq, last.note) + 1
+      return { ...value, noteSeq: number }
+    }
+    number = Math.max(value.eventSeq, last.event) + 1
+    return { ...value, eventSeq: number }
+  })
+  return { tag, number }
+}
+
+// Adds one change to the log as a file of its own: a new name each time,
+// never one that exists, so no change of another session is overwritten.
+const writeEvent = async (
   $: $,
   ctx: Ctx,
   at: Place,
-  file: NotesFile
+  book: NoteBook,
+  event: NoteEvent
 ): Promise<void> => {
-  await writeBaton(
-    $,
-    ctx,
-    at.main,
-    STORAGE.notesFileName,
-    notesFile.serialize(file)
-  )
+  for (let attempt = 0; attempt < LIMITS.eventNameAttempts; attempt += 1) {
+    const { tag, number } = await allocate($, book, 'event')
+    const name = noteLog.fileName(await $.clock.now(), tag, number)
+    const path = await place($, at.main, [...NOTES_DIR, name])
+    if (path !== undefined && (await $.fs.exists(path))) continue
+    await writeBaton(
+      $,
+      ctx,
+      at.main,
+      [STORAGE.notesDirName, name],
+      noteLog.serialize(event)
+    )
+    return
+  }
+  throw new Error('no free name for a note change')
 }
 
 const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
@@ -259,13 +311,12 @@ const queueDelta = async ($: $, delta: Delta): Promise<void> => {
 // Draws the panel's view again from the files.
 const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
   const at = await locate($)
-  const file = at === undefined ? undefined : await loadNotes($, ctx, at)
+  const notes = at === undefined ? [] : (await loadNotes($, at)).notes
   const team = at === undefined ? [] : await loadTeam($, ctx, at)
   const saved =
     at === undefined ? undefined : await readBelow($, at.root, HANDOFF)
   const { context } = await $.session.usage()
-  const suggestions =
-    file === undefined ? [] : notesFile.withStatus(file, 'suggested')
+  const suggestions = noteLog.withStatus(notes, 'suggested')
   await update($, view, current => ({
     ...current,
     isMemoryOn: at !== undefined,
@@ -273,7 +324,7 @@ const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
     thresholdPercent: ctx.options.thresholdPercent,
     handoffAt: saved === undefined ? undefined : handoff.parse(saved).savedAt,
     suggestions,
-    notes: file === undefined ? [] : notesFile.withStatus(file, 'active'),
+    notes: noteLog.withStatus(notes, 'active'),
     teamCount: team.length,
     teamPath: ctx.options.teamNotesPath,
     isSuggestionsFull: suggestions.length >= LIMITS.openSuggestionsMax,
@@ -281,86 +332,73 @@ const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
   }))
 }
 
-// An edit of the personal notes: the file it leaves, the changes the model
-// has to hear of, and what the person reads. A string is the reason
-// nothing changed.
-type NotesEdit = { file: NotesFile; deltas: Delta[]; message: string }
+const isoNow = async ($: $): Promise<string> =>
+  new Date(await $.clock.now()).toISOString()
 
-// Runs `edit` on the personal notes as they stand and saves what it answers,
-// then queues its changes for the model: never a change that was not saved.
-// The file is read again right before the write; when another session (in
-// another worktree) wrote it in between, `edit` runs again on that, so
-// neither edit is lost. `$.fs` has no lock, so a write in the last moment
-// before baton's own can still win.
-const changeNotes = async (
-  $: $,
-  ctx: Ctx,
-  edit: (file: NotesFile) => NotesEdit | string
-): Promise<string> => {
-  const at = await locate($)
-  if (at === undefined) return ctx.text.memoryOff
-  for (let attempt = 0; attempt < LIMITS.notesWriteAttempts; attempt += 1) {
-    const raw = await readBelow($, at.main, NOTES)
-    const file = raw === undefined ? notesFile.empty() : notesFile.parse(raw)
-    if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
-    const edited = edit(file)
-    if (typeof edited === 'string') return edited
-    if ((await readBelow($, at.main, NOTES)) !== raw) continue
-    await saveNotes($, ctx, at, edited.file)
-    for (const delta of edited.deltas) await queueDelta($, delta)
-    return edited.message
-  }
-  return ctx.text.notesBusy
-}
-
+// A typed note: active at once, under this session's next note id. Its
+// change for the model is queued once its file is written.
 const remember = async ($: $, ctx: Ctx, words: string): Promise<string> => {
   const problem = noteProblem(words)
   if (problem !== undefined) return ctx.text.textProblems[problem]
   if (await isMasked($, words)) return ctx.text.textProblems.secret
-  const createdAt = new Date(await $.clock.now()).toISOString()
-  return changeNotes($, ctx, file => {
-    const added = notesFile.add(file, {
-      text: words,
-      origin: 'user',
-      createdAt,
-    })
-    if ('error' in added) return ctx.text.noteErrors[added.error](0)
-    const { note } = added
-    return {
-      file: added.file,
-      deltas: [{ kind: 'added', id: note.id, text: note.text }],
-      message: ctx.text.noteAdded(note.id),
-    }
+  const at = await locate($)
+  if (at === undefined) return ctx.text.memoryOff
+  const book = await loadNotes($, at)
+  if (noteLog.isKnown(book.notes, words)) return ctx.text.noteKnown
+  const { tag, number } = await allocate($, book, 'note')
+  const id = noteLog.noteId(tag, number)
+  const text = normalizeText(words)
+  await writeEvent($, ctx, at, book, {
+    version: STORAGE.eventVersion,
+    op: 'add',
+    id,
+    text,
+    origin: 'user',
+    at: await isoNow($),
   })
+  await queueDelta($, { kind: 'added', id, text })
+  return ctx.text.noteAdded(id)
 }
 
-const approve = async ($: $, ctx: Ctx, id: number): Promise<string> =>
-  changeNotes($, ctx, file => {
-    const change = notesFile.approve(file, id)
-    if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    return {
-      file: change.file,
-      deltas: [{ kind: 'added', id, text: change.note.text }],
-      message: ctx.text.noteApproved(id),
-    }
+// Approves a suggestion or drops a note: one change file, then the change
+// for the model (an approved note is new to it, a dropped active one is
+// withdrawn).
+const changeNote = async (
+  $: $,
+  ctx: Ctx,
+  op: 'approve' | 'drop',
+  id: string
+): Promise<string> => {
+  const at = await locate($)
+  if (at === undefined) return ctx.text.memoryOff
+  const book = await loadNotes($, at)
+  const refused = noteLog.refusal(book.notes, op, id)
+  if (refused !== undefined) return ctx.text.noteErrors[refused](id)
+  const note = book.notes.find(one => one.id === id)
+  await writeEvent($, ctx, at, book, {
+    version: STORAGE.eventVersion,
+    op,
+    id,
+    at: await isoNow($),
   })
+  if (note !== undefined && op === 'approve') {
+    await queueDelta($, { kind: 'added', id, text: note.text })
+  } else if (note?.status === 'active') {
+    await queueDelta($, { kind: 'withdrawn', id, text: note.text })
+  }
+  return op === 'approve' ? ctx.text.noteApproved(id) : ctx.text.noteDropped(id)
+}
 
-const drop = async ($: $, ctx: Ctx, id: number): Promise<string> =>
-  changeNotes($, ctx, file => {
-    const change = notesFile.drop(file, id)
-    if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    return {
-      file: change.file,
-      deltas:
-        change.note.status === 'active'
-          ? [{ kind: 'withdrawn', id, text: change.note.text }]
-          : [],
-      message: ctx.text.noteDropped(id),
-    }
-  })
+const approve = async ($: $, ctx: Ctx, id: string): Promise<string> =>
+  changeNote($, ctx, 'approve', id)
+
+const drop = async ($: $, ctx: Ctx, id: string): Promise<string> =>
+  changeNote($, ctx, 'drop', id)
 
 // Where the team notes file lands, or why it cannot be written: outside
-// the repository, or in .baton/, where the personal notes live.
+// the repository, or in .baton/, where the personal notes live, by its
+// name or by where a link takes it (a `.baton` that links elsewhere in the
+// repository included).
 const placeTeam = async (
   $: $,
   ctx: Ctx,
@@ -373,79 +411,83 @@ const placeTeam = async (
   if (path === undefined || below === undefined) {
     return ctx.text.pathProblems.outside
   }
-  const isInBaton = below.some(
+  const isNamedBaton = below.some(
     segment => segment.toLowerCase() === STORAGE.dirName
   )
-  return isInBaton ? ctx.text.teamInBaton : { path, segments }
+  for (const base of [at.root, at.main]) {
+    const baton = await realPathOf($, paths.join(base, [STORAGE.dirName]))
+    const isInBaton =
+      baton !== undefined &&
+      (path === baton || paths.below(path, baton) !== undefined)
+    if (isInBaton) return ctx.text.teamInBaton
+  }
+  return isNamedBaton ? ctx.text.teamInBaton : { path, segments }
 }
 
 // Appends a note to the team notes file and answers the line, or undefined
-// when other sessions kept changing the file. As with the personal notes,
-// the file is read again right before the write and the append made again
-// on what another session wrote in between. A note the file holds already
-// is not added twice.
+// when other sessions kept writing it. The file is one Markdown file that
+// another session may write at the same moment, and `$.fs` has no lock:
+// so after its write baton waits, reads the file again and appends its line
+// again if another write took it out. A line the file holds already is not
+// added twice.
 const appendTeam = async (
   $: $,
   root: string,
   segments: readonly string[],
   text: string
 ): Promise<string | undefined> => {
-  for (let attempt = 0; attempt < LIMITS.notesWriteAttempts; attempt += 1) {
+  const line = teamNotes.append(undefined, text).line
+  for (let attempt = 0; attempt <= LIMITS.teamWriteAttempts; attempt += 1) {
     const before = await readBelow($, root, segments)
-    const appended = teamNotes.append(before, text)
     const isThere =
       before !== undefined &&
       teamNotes.parse(before).includes(normalizeText(text))
-    if (isThere) return appended.line
+    if (isThere) return line
+    if (attempt === LIMITS.teamWriteAttempts) break
     if ((await readBelow($, root, segments)) !== before) continue
-    await writeBelow($, root, segments, appended.content)
-    return appended.line
+    await writeBelow($, root, segments, teamNotes.append(before, text).content)
+    await $.clock.sleep(LIMITS.teamVerifyDelayMs)
   }
   return undefined
 }
 
-// Moves an active note into the team notes file, which is written first: a
-// failed write leaves the note where it was. A note the team file holds
-// already is not added again, so a move whose second half failed finishes
-// on the next try.
-const toTeam = async ($: $, ctx: Ctx, id: number): Promise<string> => {
+// Moves an active note into the team notes file, which is written (and
+// checked) first: a failed write leaves the note where it was. A note the
+// team file holds already is not added again, so a move whose second half
+// failed finishes on the next try.
+const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
   const team = await placeTeam($, ctx, at)
   if (typeof team === 'string') return team
-  const file = await loadNotes($, ctx, at)
-  if (file === undefined) return ctx.text.notesUnreadable(NOTES.join('/'))
-  const taken = notesFile.take(file, id)
-  if ('error' in taken) return ctx.text.noteErrors[taken.error](id)
-  const line = await appendTeam($, at.root, team.segments, taken.note.text)
-  if (line === undefined) return ctx.text.notesBusy
-  return changeNotes($, ctx, latest => {
-    const change = notesFile.take(latest, id)
-    if ('error' in change) return ctx.text.noteErrors[change.error](id)
-    return {
-      file: change.file,
-      deltas: [],
-      message: ctx.text.noteMoved(ctx.options.teamNotesPath, line),
-    }
+  const book = await loadNotes($, at)
+  const refused = noteLog.refusal(book.notes, 'team', id)
+  if (refused !== undefined) return ctx.text.noteErrors[refused](id)
+  const note = book.notes.find(one => one.id === id)
+  if (note === undefined) return ctx.text.noteErrors['not-found'](id)
+  const line = await appendTeam($, at.root, team.segments, note.text)
+  if (line === undefined) return ctx.text.teamBusy
+  await writeEvent($, ctx, at, book, {
+    version: STORAGE.eventVersion,
+    op: 'team',
+    id,
+    at: await isoNow($),
   })
+  return ctx.text.noteMoved(ctx.options.teamNotesPath, line)
 }
 
 const listAll = async ($: $, ctx: Ctx): Promise<string> => {
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
-  const file = await loadNotes($, ctx, at)
-  return file === undefined
-    ? ctx.text.notesUnreadable(NOTES.join('/'))
-    : listNotes(file, ctx.options.language)
+  return listNotes((await loadNotes($, at)).notes, ctx.options.language)
 }
 
 // The `baton` context block, or undefined with nothing to say.
 const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
   const at = await locate($)
   if (at === undefined) return undefined
-  const file = await loadNotes($, ctx, at)
   return frame.contextBlock({
-    active: file === undefined ? [] : notesFile.withStatus(file, 'active'),
+    active: noteLog.withStatus((await loadNotes($, at)).notes, 'active'),
     team: await loadTeam($, ctx, at),
     teamPath: ctx.options.teamNotesPath,
   })
@@ -468,13 +510,21 @@ const saveHandoff = async (
     return undefined
   }
   if (sections === '') return undefined
+  if (sections !== body.trim() && !handoff.isMarked(body)) {
+    // Without the end marker, the last section ends at its first blank line:
+    // what followed it there is not kept.
+    $.ui.log(
+      'baton: the handoff has no end marker; its last section ends at its first blank line',
+      { to: 'debug' }
+    )
+  }
   const at = await locate($)
   if (at === undefined) return undefined
   return writeBaton(
     $,
     ctx,
     at.root,
-    STORAGE.handoffFileName,
+    [STORAGE.handoffFileName],
     handoff.document(sections, await $.clock.now())
   )
 }
@@ -572,45 +622,42 @@ const unmasked = async (
   return { clean, masked: candidates.length - clean.length }
 }
 
-// Adds the accepted suggestions to the notes as read now (the person, or
-// another session, may have changed them while the model ran), each only
-// while it is new and fewer than LIMITS.openSuggestionsMax are open; the
-// toast counts what was saved.
+// Adds the accepted suggestions to the notes as they stand now (the person,
+// or another session, may have changed them while the model ran): each only
+// while it is new and fewer than LIMITS.openSuggestionsMax are open, which
+// noteLog.replay holds to as well, however runs interleave. Answers how
+// many it saved.
 const keepSuggestions = async (
   $: $,
   ctx: Ctx,
+  at: Place,
   accepted: readonly Candidate[],
   token: string
-): Promise<void> => {
-  // A run that `/clear` left behind keeps nothing.
-  if ((await read($, session)).suggestRun !== token) return
-  const createdAt = new Date(await $.clock.now()).toISOString()
+): Promise<number> => {
+  const createdAt = await isoNow($)
   let saved = 0
-  const answer = await changeNotes($, ctx, file => {
-    let latest = file
-    let count = 0
-    for (const { text: words, quote } of accepted) {
-      const open = notesFile.withStatus(latest, 'suggested').length
-      if (open >= LIMITS.openSuggestionsMax) break
-      if (notesFile.isKnown(latest, words)) continue
-      const added = notesFile.add(latest, {
-        text: words,
-        quote,
-        origin: 'suggested',
-        createdAt,
-      })
-      if ('error' in added) break
-      latest = added.file
-      count += 1
-    }
-    saved = count
-    return { file: latest, deltas: [], message: '' }
-  })
-  if (answer !== '') {
-    $.ui.log(`baton: suggestions not saved (${answer})`, { to: 'debug' })
-  } else if (saved > 0) {
-    $.ui.toast(ctx.text.suggestionsAdded(saved))
+  for (const { text, quote } of accepted) {
+    const book = await loadNotes($, at)
+    const open = noteLog.withStatus(book.notes, 'suggested').length
+    if (open >= LIMITS.openSuggestionsMax) break
+    if (noteLog.isKnown(book.notes, text)) continue
+    // Right before the write: a run that `/clear` left behind keeps
+    // nothing of what it found.
+    if ((await read($, session)).suggestRun !== token) return saved
+    const { tag, number } = await allocate($, book, 'note')
+    await writeEvent($, ctx, at, book, {
+      version: STORAGE.eventVersion,
+      op: 'add',
+      id: noteLog.noteId(tag, number),
+      text,
+      origin: 'suggested',
+      quote,
+      at: createdAt,
+    })
+    saved += 1
   }
+  if (saved > 0) $.ui.toast(ctx.text.suggestionsAdded(saved))
+  return saved
 }
 
 // Runs on a timer after a turn: the typed messages since the last run go
@@ -623,9 +670,8 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
   const at = await locate($)
   const state = await read($, session)
   if (at === undefined || state.suggestRun !== null) return
-  const file = await loadNotes($, ctx, at)
-  if (file === undefined) return
-  const openCount = notesFile.withStatus(file, 'suggested').length
+  const { notes } = await loadNotes($, at)
+  const openCount = noteLog.withStatus(notes, 'suggested').length
   if (openCount >= LIMITS.openSuggestionsMax) {
     await update($, view, current => ({ ...current, isSuggestionsFull: true }))
     return
@@ -636,7 +682,7 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
     typed = value.typed
     return { ...value, typed: [], suggestRun: token }
   })
-  const known = file.notes.map(note => note.text)
+  const known = notes.map(note => note.text)
   try {
     const reply = await $.model.complete({
       model: ctx.options.suggestModel,
@@ -657,11 +703,14 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
       known,
       openCount,
     })
+    const saved =
+      accepted.length > 0
+        ? await keepSuggestions($, ctx, at, accepted, token)
+        : 0
     $.ui.log(
-      `baton: ${accepted.length} suggested; refused ${JSON.stringify({ ...rejected, malformed, masked })}`,
+      `baton: ${saved} of ${accepted.length} suggestions saved; refused ${JSON.stringify({ ...rejected, malformed, masked })}`,
       { to: 'debug' }
     )
-    if (accepted.length > 0) await keepSuggestions($, ctx, accepted, token)
   } finally {
     // The messages this run read are done with, whatever came of it.
     await update($, session, value =>

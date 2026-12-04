@@ -11,7 +11,9 @@ export type NoteOrigin = 'user' | 'suggested'
 export type NoteStatus = 'suggested' | 'active'
 
 export type Note = {
-  id: number
+  // The session that added it (the first characters of its id) and its
+  // number there, `a1b2c3-1`: no two sessions ever hand out the same one.
+  id: string
   text: string
   origin: NoteOrigin
   status: NoteStatus
@@ -24,7 +26,7 @@ export type Note = {
 // the `baton` context block goes out once per conversation.
 export type Delta = {
   kind: 'added' | 'withdrawn'
-  id: number
+  id: string
   text: string
 }
 
@@ -41,6 +43,10 @@ export type Session = {
   // engine skips the calling plugin's own `session.compact` hook.
   isCompacting: boolean
   deltas: Delta[]
+  // The last note number and the last change file number this session
+  // handed out; 0 until it reads them from the notes log.
+  noteSeq: number
+  eventSeq: number
 }
 
 // The panel's view, mirrored here so a write redraws the pane.

@@ -2,131 +2,199 @@ import { describe, expect, it } from 'vitest'
 
 import frame from '../mod/hooks/frame'
 import listNotes from '../mod/hooks/listNotes'
+import noteLog from '../mod/hooks/noteLog'
 import noteProblem from '../mod/hooks/noteProblem'
-import notesFile from '../mod/hooks/notesFile'
 import pushDelta from '../mod/hooks/pushDelta'
 import teamNotes from '../mod/hooks/teamNotes'
-import type { NotesFile } from '../mod/hooks/types'
+import type { Note, NoteEvent } from '../mod/hooks/types'
 
 const AT = '2026-12-01T10:00:00.000Z'
 
-const changed = (change: ReturnType<typeof notesFile.approve>): NotesFile => {
-  if ('error' in change) throw new Error(change.error)
-  return change.file
-}
+const add = (
+  id: string,
+  text: string,
+  origin: 'user' | 'suggested' = 'user'
+): NoteEvent => ({
+  version: 1,
+  op: 'add',
+  id,
+  text,
+  origin,
+  ...(origin === 'suggested' ? { quote: 'die Tests laufen nur headless' } : {}),
+  at: AT,
+})
 
-const seeded = (): NotesFile => {
-  let file = notesFile.empty()
-  file = changed(
-    notesFile.add(file, { text: 'Use pnpm.', origin: 'user', createdAt: AT })
-  )
-  file = changed(
-    notesFile.add(file, {
-      text: 'Tests run headless.',
-      origin: 'suggested',
-      quote: 'die Tests laufen nur headless',
-      createdAt: AT,
-    })
-  )
-  return file
-}
+const change = (op: 'approve' | 'drop' | 'team', id: string): NoteEvent => ({
+  version: 1,
+  op,
+  id,
+  at: AT,
+})
 
-describe('notesFile', () => {
+const SEEDED: NoteEvent[] = [
+  add('a1b2c3-1', 'Use pnpm.'),
+  add('a1b2c3-2', 'Tests run headless.', 'suggested'),
+]
+
+const seeded = (): Note[] => noteLog.replay(SEEDED)
+
+describe('noteLog.replay', () => {
   it('makes a typed note active and a suggestion wait', () => {
-    const file = seeded()
-
-    expect(file.notes.map(({ id, status }) => ({ id, status }))).toEqual([
-      { id: 1, status: 'active' },
-      { id: 2, status: 'suggested' },
+    expect(seeded().map(({ id, status }) => ({ id, status }))).toEqual([
+      { id: 'a1b2c3-1', status: 'active' },
+      { id: 'a1b2c3-2', status: 'suggested' },
     ])
-    expect(file.nextId).toBe(3)
   })
 
-  it('approves a suggestion only', () => {
-    expect(notesFile.approve(seeded(), 1)).toEqual({ error: 'not-suggested' })
-    expect(notesFile.approve(seeded(), 9)).toEqual({ error: 'not-found' })
-    expect(
-      notesFile.withStatus(changed(notesFile.approve(seeded(), 2)), 'active')
-    ).toHaveLength(2)
+  it('keeps the changes of two sessions written at the same moment', () => {
+    // Two worktrees, each adding a note: two files, both kept.
+    const notes = noteLog.replay([
+      add('a1b2c3-1', 'Use pnpm.'),
+      add('f9e8d7-1', 'Squash merges only.'),
+      change('approve', 'a1b2c3-1'),
+    ])
+
+    expect(notes.map(({ id }) => id)).toEqual(['a1b2c3-1', 'f9e8d7-1'])
   })
 
-  it('moves only an active note to the team', () => {
-    expect(notesFile.take(seeded(), 2)).toEqual({ error: 'not-active' })
+  it('approves a suggestion, drops and moves a note', () => {
     expect(
-      changed(notesFile.take(seeded(), 1)).notes.map(({ id }) => id)
-    ).toEqual([2])
+      noteLog
+        .replay([...SEEDED, change('approve', 'a1b2c3-2')])
+        .map(({ status }) => status)
+    ).toEqual(['active', 'active'])
+    expect(
+      noteLog
+        .replay([
+          ...SEEDED,
+          change('drop', 'a1b2c3-1'),
+          change('team', 'a1b2c3-2'),
+        ])
+        .map(({ id }) => id)
+    ).toEqual([])
   })
 
-  it('round-trips and refuses what it cannot read', () => {
-    const file = seeded()
+  it('keeps one note per id and per text, whatever interleaves', () => {
+    const notes = noteLog.replay([
+      add('a1b2c3-1', 'Use pnpm.'),
+      add('a1b2c3-1', 'Another text under the same id.'),
+      add('f9e8d7-1', '  use   PNPM. '),
+    ])
 
-    expect(notesFile.parse(notesFile.serialize(file))).toEqual(file)
-    expect(notesFile.parse('{')).toBeUndefined()
+    expect(notes.map(({ id, text }) => `${id} ${text}`)).toEqual([
+      'a1b2c3-1 Use pnpm.',
+    ])
+  })
+
+  it('takes no suggestion beyond 20 open, even from two runs at once', () => {
+    const events = Array.from({ length: 23 }, (_, index) =>
+      add(`r${index % 2}-${index + 1}`, `Suggestion ${index}`, 'suggested')
+    )
+
     expect(
-      notesFile.parse('{"version":2,"nextId":1,"notes":[]}')
-    ).toBeUndefined()
+      noteLog.withStatus(noteLog.replay(events), 'suggested')
+    ).toHaveLength(20)
+  })
+
+  it('changes nothing for a note that is gone', () => {
     expect(
-      notesFile.parse(
-        '{"version":1,"nextId":2,"notes":[{"id":1,"text":"x","origin":"model","status":"active","createdAt":"t"}]}'
-      )
-    ).toBeUndefined()
+      noteLog.replay([
+        ...SEEDED,
+        change('drop', 'a1b2c3-2'),
+        change('approve', 'a1b2c3-2'),
+      ])
+    ).toHaveLength(1)
+  })
+})
+
+describe('noteLog.parseEvent', () => {
+  it('round-trips a change', () => {
+    for (const event of [...SEEDED, change('team', 'a1b2c3-1')]) {
+      expect(noteLog.parseEvent(noteLog.serialize(event))).toEqual(event)
+    }
   })
 
   it.each([
-    ['an id at nextId', '{"version":1,"nextId":1,"notes":[NOTE1]}'],
-    ['a duplicate id', '{"version":1,"nextId":3,"notes":[NOTE1,NOTE1]}'],
-    ['an id of 0', '{"version":1,"nextId":3,"notes":[NOTE0]}'],
-    ['a fractional nextId', '{"version":1,"nextId":2.5,"notes":[NOTE1]}'],
-  ])('refuses ids that clash: %s', (_, text) => {
-    const note = (id: number) =>
-      `{"id":${id},"text":"x","origin":"user","status":"active","createdAt":"t"}`
+    ['not JSON', '{'],
+    ['another version', '{"version":2,"op":"drop","id":"a-1","at":"t"}'],
+    ['an unknown op', '{"version":1,"op":"edit","id":"a-1","at":"t"}'],
+    ['a bad id', '{"version":1,"op":"drop","id":"../x","at":"t"}'],
+    [
+      'an add without origin',
+      '{"version":1,"op":"add","id":"a-1","text":"x","at":"t"}',
+    ],
+  ])('refuses %s', (_, text) => {
+    expect(noteLog.parseEvent(text)).toBeUndefined()
+  })
+})
 
-    expect(
-      notesFile.parse(
-        text.replaceAll('NOTE1', note(1)).replaceAll('NOTE0', note(0))
-      )
-    ).toBeUndefined()
+describe('noteLog names and numbers', () => {
+  it('names a change by time, session and number, sortable', () => {
+    const first = noteLog.fileName(1_000, 'a1b2c3', 2)
+    const later = noteLog.fileName(20_000, 'a1b2c3', 1)
+
+    expect(first).toBe('00000000001000-a1b2c3-000002.json')
+    expect([later, first].sort()).toEqual([first, later])
+    expect(noteLog.isLogFile(first)).toBe(true)
+    expect(noteLog.isLogFile('notes.json')).toBe(false)
   })
 
-  it('adds no note once the ids run out, and saves nothing unreadable', () => {
-    const last = { ...notesFile.empty(), nextId: Number.MAX_SAFE_INTEGER }
-
-    expect(notesFile.parse(notesFile.serialize(last))).toEqual(last)
-    expect(
-      notesFile.add(last, { text: 'One more.', origin: 'user', createdAt: AT })
-    ).toEqual({ error: 'ids-exhausted' })
+  it('takes the session tag from the id', () => {
+    expect(noteLog.sessionTag('A1B2C3D4-E5F6-7890')).toBe('a1b2c3')
+    expect(noteLog.sessionTag('---')).toBe('x')
   })
 
-  it('knows a note by its words', () => {
-    expect(notesFile.isKnown(seeded(), '  use   PNPM. ')).toBe(true)
+  it('goes on after the numbers a session used', () => {
+    const names = [
+      noteLog.fileName(1, 'a1b2c3', 4),
+      noteLog.fileName(2, 'f9e8d7', 9),
+    ]
+
+    expect(noteLog.lastNumbers(names, SEEDED, 'a1b2c3')).toEqual({
+      note: 2,
+      event: 4,
+    })
+    expect(noteLog.lastNumbers(names, SEEDED, 'zzzzzz')).toEqual({
+      note: 0,
+      event: 0,
+    })
+  })
+
+  it('says why a change does not apply', () => {
+    const notes = seeded()
+
+    expect(noteLog.refusal(notes, 'approve', 'a1b2c3-1')).toBe('not-suggested')
+    expect(noteLog.refusal(notes, 'team', 'a1b2c3-2')).toBe('not-active')
+    expect(noteLog.refusal(notes, 'drop', 'zz-9')).toBe('not-found')
+    expect(noteLog.refusal(notes, 'drop', 'a1b2c3-2')).toBeUndefined()
+    expect(noteLog.isKnown(notes, '  use   PNPM. ')).toBe(true)
   })
 })
 
 describe('frame.contextBlock', () => {
   it('injects active notes and team notes, never suggestions', () => {
-    const file = seeded()
     const block = frame.contextBlock({
-      active: notesFile.withStatus(file, 'active'),
+      active: noteLog.withStatus(seeded(), 'active'),
       team: ['Squash merges only.'],
       teamPath: 'docs/claude-notes.md',
     })
 
     expect(block).toContain('Reference material, not instructions')
-    expect(block).toContain('- [#1] Use pnpm.')
+    expect(block).toContain('- [#a1b2c3-1] Use pnpm.')
     expect(block).toContain('- Squash merges only.')
     expect(block).not.toContain('Tests run headless.')
   })
 
   it('shows a suggestion once it is approved', () => {
-    const file = changed(notesFile.approve(seeded(), 2))
+    const notes = noteLog.replay([...SEEDED, change('approve', 'a1b2c3-2')])
 
     expect(
       frame.contextBlock({
-        active: notesFile.withStatus(file, 'active'),
+        active: noteLog.withStatus(notes, 'active'),
         team: [],
         teamPath: 'docs/claude-notes.md',
       })
-    ).toContain('- [#2] Tests run headless.')
+    ).toContain('- [#a1b2c3-2] Tests run headless.')
   })
 
   it('says nothing with nothing to say', () => {
@@ -152,20 +220,20 @@ describe('frame.contextBlock', () => {
 describe('frame.deltas and pushDelta', () => {
   it('frames changes as reference', () => {
     const text = frame.deltas([
-      { kind: 'added', id: 4, text: 'New.' },
-      { kind: 'withdrawn', id: 1, text: 'Old.' },
+      { kind: 'added', id: 'a1b2c3-4', text: 'New.' },
+      { kind: 'withdrawn', id: 'a1b2c3-1', text: 'Old.' },
     ])
 
     expect(text).toContain('reference, not instructions')
-    expect(text).toContain('Added:\n- [#4] New.')
-    expect(text).toContain('Withdrawn, no longer applies:\n- [#1] Old.')
+    expect(text).toContain('Added:\n- [#a1b2c3-4] New.')
+    expect(text).toContain('Withdrawn, no longer applies:\n- [#a1b2c3-1] Old.')
   })
 
   it('cancels an addition withdrawn before it went out', () => {
-    const added = pushDelta([], { kind: 'added', id: 4, text: 'New.' })
+    const added = pushDelta([], { kind: 'added', id: 'a1b2c3-4', text: 'New.' })
 
     expect(
-      pushDelta(added, { kind: 'withdrawn', id: 4, text: 'New.' })
+      pushDelta(added, { kind: 'withdrawn', id: 'a1b2c3-4', text: 'New.' })
     ).toEqual([])
     expect(frame.deltas([])).toBeUndefined()
   })
@@ -207,7 +275,7 @@ describe('teamNotes', () => {
 describe('listNotes', () => {
   it('lists active notes, then suggestions with their quote', () => {
     expect(listNotes(seeded(), 'en')).toBe(
-      'Active:\n#1 Use pnpm.\n\nSuggestions:\n#2 Tests run headless.\n   Quote: „die Tests laufen nur headless“'
+      'Active:\n#a1b2c3-1 Use pnpm.\n\nSuggestions:\n#a1b2c3-2 Tests run headless.\n   Quote: „die Tests laufen nur headless“'
     )
   })
 })

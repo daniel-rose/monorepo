@@ -12,6 +12,7 @@
   "calls": [
     "clock.after",
     "clock.now",
+    "clock.sleep",
     "command.register",
     "fs.exists",
     "fs.list",
@@ -22,6 +23,7 @@
     "model.fork",
     "prompt.fill",
     "session.compact",
+    "session.id",
     "session.redact",
     "session.root",
     "session.usage",

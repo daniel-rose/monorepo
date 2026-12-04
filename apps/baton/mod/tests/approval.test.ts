@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
+import noteLog from '../hooks/noteLog'
 import batonEngine from './batonEngine'
 
-const { setUp, start, baton, type, context, turn, notesPath } = batonEngine
+const { setUp, start, baton, type, context, turn } = batonEngine
+const { notesDir, seedNotes, notesOnDisk } = batonEngine
 const EVERY_TWO = { options: { suggest_every: 2 } }
 
 const TYPED = [
@@ -35,13 +37,15 @@ test(
     await learn($, disk)
 
     expect(await baton($, 'remember list')).toBe(
-      'Vorschläge:\n#1 Use pnpm, not npm.\n   Zitat: „immer pnpm statt npm“'
+      'Vorschläge:\n#a1b2c3-1 Use pnpm, not npm.\n   Zitat: „immer pnpm statt npm“'
     )
     expect(await context($)).toBeUndefined()
 
-    expect(await baton($, 'remember ok 1')).toBe('Vorschlag #1 übernommen.')
+    expect(await baton($, 'remember ok a1b2c3-1')).toBe(
+      'Vorschlag #a1b2c3-1 übernommen.'
+    )
 
-    expect(await context($)).toContain('- [#1] Use pnpm, not npm.')
+    expect(await context($)).toContain('- [#a1b2c3-1] Use pnpm, not npm.')
   }
 )
 
@@ -51,7 +55,7 @@ test('a typed "ok" approves nothing', EVERY_TWO, async ($, on) => {
   await learn($, disk)
 
   await type($, 'ok')
-  await type($, 'ja, ok 1, übernimm das')
+  await type($, 'ja, ok a1b2c3-1, übernimm das')
 
   expect(await context($)).toBeUndefined()
 })
@@ -63,13 +67,13 @@ test(
     const disk = setUp(on, { answer: answer(PNPM) })
     await start($)
     await learn($, disk)
-    await baton($, 'remember ok 1')
+    await baton($, 'remember ok a1b2c3-1')
 
     await type($, 'Weiter.')
     await type($, 'Und weiter.')
 
     expect(disk.contexts.at(-2)?.join('\n')).toContain(
-      'Added:\n- [#1] Use pnpm, not npm.'
+      'Added:\n- [#a1b2c3-1] Use pnpm, not npm.'
     )
     expect(disk.contexts.at(-1)).toEqual([])
   }
@@ -88,7 +92,7 @@ test(
     await start($)
     await learn($, disk)
 
-    expect(disk.files.has(notesPath())).toBe(false)
+    expect(notesOnDisk(disk)).toEqual([])
   }
 )
 
@@ -109,46 +113,71 @@ test(
     await start($)
     await learn($, disk)
 
-    expect(
-      (
-        JSON.parse(disk.files.get(notesPath()) ?? '{}') as {
-          notes: { text: string }[]
-        }
-      ).notes.map(({ text }) => text)
-    ).toEqual(['One.', 'Two.', 'Three.'])
+    expect(notesOnDisk(disk).map(({ id, text }) => `${id} ${text}`)).toEqual([
+      'a1b2c3-1 One.',
+      'a1b2c3-2 Two.',
+      'a1b2c3-3 Three.',
+    ])
   }
 )
 
 test('asks nothing while 20 suggestions are open', EVERY_TWO, async ($, on) => {
   const open = Array.from({ length: 20 }, (_, index) => ({
-    id: index + 1,
+    id: `f9e8d7-${index + 1}`,
     text: `Suggestion ${index + 1}`,
-    origin: 'suggested',
-    status: 'suggested',
-    quote: 'some typed words here',
-    createdAt: '2026-11-30T10:00:00.000Z',
+    status: 'suggested' as const,
   }))
-  const disk = setUp(on, {
-    answer: answer(PNPM),
-    files: {
-      [notesPath()]: JSON.stringify({ version: 1, nextId: 21, notes: open }),
-    },
-  })
+  const disk = setUp(on, { answer: answer(PNPM), files: seedNotes(open) })
   await start($)
   await learn($, disk)
 
   expect(disk.prompts).toEqual([])
 })
 
+test(
+  'a run that /clear left behind saves nothing',
+  EVERY_TWO,
+  async ($, on) => {
+    const disk = setUp(on, {
+      answer: answer(PNPM),
+      // The person clears the conversation while the model answers.
+      whileAnswering: async () => {
+        await $.session.end({
+          reason: 'clear',
+          sessionId: 's1',
+          resume: { id: 's1' },
+        })
+      },
+    })
+    await start($)
+    await learn($, disk)
+
+    // The model answered and its suggestion passed; only the save was left out.
+    expect(disk.logs.join('\n')).toContain('0 of 1 suggestions saved')
+    expect(notesOnDisk(disk)).toEqual([])
+    expect(disk.toasts.filter(text => text.includes('Vorschläge'))).toEqual([])
+  }
+)
+
 test('a typed note is active at once', async ($, on) => {
   setUp(on)
   await start($)
 
   expect(await baton($, 'remember Squash-Merges only.')).toBe(
-    'Notiz #1 gespeichert.'
+    'Notiz #a1b2c3-1 gespeichert.'
   )
 
-  expect(await context($)).toContain('- [#1] Squash-Merges only.')
+  expect(await context($)).toContain('- [#a1b2c3-1] Squash-Merges only.')
+})
+
+test('refuses a note that exists already', async ($, on) => {
+  setUp(on)
+  await start($)
+  await baton($, 'remember Squash merges only.')
+
+  expect(await baton($, 'remember  squash   MERGES only.')).toBe(
+    'Diese Notiz gibt es schon.'
+  )
 })
 
 test('refuses a typed note with a credential', async ($, on) => {
@@ -161,53 +190,47 @@ test('refuses a typed note with a credential', async ($, on) => {
       `remember Deploy key ${'gl' + 'pat'}-${'Ab3dEf6hIj'.repeat(3)}`
     )
   ).toBe('Die Notiz sieht nach einem Zugangsdatum aus und wird verworfen.')
-  expect(disk.files.has(notesPath())).toBe(false)
+  expect(notesOnDisk(disk)).toEqual([])
 })
 
-test('keeps a note another session added meanwhile', async ($, on) => {
-  let reads = 0
-  const other = JSON.stringify({
+test('keeps a note another session writes at the same moment', async ($, on) => {
+  // The other session (tag f9e8d7) writes its change as baton writes its
+  // own, from the same state of the log: each is a file of its own.
+  const other = noteLog.serialize({
     version: 1,
-    nextId: 2,
-    notes: [
-      {
-        id: 1,
-        text: 'From the other worktree.',
-        origin: 'user',
-        status: 'active',
-        createdAt: '2026-12-01T09:00:00.000Z',
-      },
-    ],
+    op: 'add',
+    id: 'f9e8d7-1',
+    text: 'From the other worktree.',
+    origin: 'user',
+    at: '2026-12-01T10:00:00.000Z',
   })
   const disk = setUp(on, {
-    files: {
-      [notesPath()]: JSON.stringify({ version: 1, nextId: 1, notes: [] }),
-    },
-    // The other session writes between baton's first read and its write.
-    onRead: (path, files) => {
-      if (path !== notesPath()) return
-      reads += 1
-      if (reads === 2) files.set(path, other)
+    onWrite: (path, files) => {
+      if (!path.startsWith(`${notesDir()}/`) || path.includes('f9e8d7')) return
+      files.set(
+        `${notesDir()}/${noteLog.fileName(Date.UTC(2026, 11, 1, 10), 'f9e8d7', 1)}`,
+        other
+      )
     },
   })
   await start($)
-  reads = 0
 
   expect(await baton($, 'remember Squash merges only.')).toBe(
-    'Notiz #2 gespeichert.'
+    'Notiz #a1b2c3-1 gespeichert.'
   )
   expect(
-    (
-      JSON.parse(disk.files.get(notesPath()) ?? '{}') as {
-        notes: { id: number; text: string }[]
-      }
-    ).notes.map(({ id, text }) => `${id} ${text}`)
-  ).toEqual(['1 From the other worktree.', '2 Squash merges only.'])
+    notesOnDisk(disk)
+      .map(({ id, text }) => `${id} ${text}`)
+      .sort()
+  ).toEqual([
+    'a1b2c3-1 Squash merges only.',
+    'f9e8d7-1 From the other worktree.',
+  ])
 })
 
 test('tells the model of no note that was not saved', async ($, on) => {
   const disk = setUp(on, {
-    isWriteRefused: path => path === notesPath(),
+    isWriteRefused: path => path.startsWith(`${notesDir()}/`),
   })
   await start($)
 
@@ -225,11 +248,25 @@ test('a dropped note is withdrawn from the context', async ($, on) => {
   await baton($, 'remember Squash-Merges only.')
   await type($, 'Los.')
 
-  expect(await baton($, 'remember drop 1')).toBe('#1 gelöscht.')
+  expect(await baton($, 'remember drop a1b2c3-1')).toBe('#a1b2c3-1 gelöscht.')
   await type($, 'Weiter.')
 
   expect(await context($)).toBeUndefined()
   expect(disk.contexts.at(-1)?.join('\n')).toContain(
-    'Withdrawn, no longer applies:\n- [#1] Squash-Merges only.'
+    'Withdrawn, no longer applies:\n- [#a1b2c3-1] Squash-Merges only.'
   )
+})
+
+test('goes on after its own numbers once a reload lost the count', async ($, on) => {
+  const disk = setUp(on, {
+    files: seedNotes([
+      { id: 'a1b2c3-4', text: 'Earlier in this session.', status: 'active' },
+    ]),
+  })
+  await start($)
+
+  expect(await baton($, 'remember Later in this session.')).toBe(
+    'Notiz #a1b2c3-5 gespeichert.'
+  )
+  expect(notesOnDisk(disk)).toHaveLength(2)
 })

@@ -1,4 +1,4 @@
-import type { Note } from '../types'
+import type { NoteOrigin } from '../types'
 import type COMMAND from './COMMAND'
 import type OPTIONS from './OPTIONS'
 import type STORAGE from './STORAGE'
@@ -28,17 +28,28 @@ export type Options = {
   teamNotesPath: string
 }
 
-// .baton/notes.json, format 1.
-export type NotesFile = {
-  version: typeof STORAGE.notesVersion
-  nextId: number
-  notes: Note[]
-}
+// One change of the personal notes, one file in .baton/notes/, format 1.
+// Files are only ever added, never rewritten: two sessions writing at once
+// cannot lose each other's change. The notes are what all changes, in the
+// order of their file names, come to.
+export type NoteEvent =
+  | {
+      version: typeof STORAGE.eventVersion
+      op: 'add'
+      id: string
+      text: string
+      origin: NoteOrigin
+      quote?: string
+      at: string
+    }
+  | {
+      version: typeof STORAGE.eventVersion
+      op: 'approve' | 'drop' | 'team'
+      id: string
+      at: string
+    }
 
-export type NoteError =
-  'not-found' | 'not-suggested' | 'not-active' | 'ids-exhausted'
-
-export type NoteChange = { file: NotesFile; note: Note } | { error: NoteError }
+export type NoteError = 'not-found' | 'not-suggested' | 'not-active'
 
 // Why a note text is refused before it is stored.
 export type TextProblem = 'empty' | 'too-long' | 'secret'
@@ -70,9 +81,9 @@ export type BatonCommand =
   | { kind: typeof COMMAND.resume }
   | { kind: typeof COMMAND.remember; text: string }
   | { kind: typeof COMMAND.list }
-  | { kind: typeof COMMAND.ok; id: number }
-  | { kind: typeof COMMAND.drop; id: number }
-  | { kind: typeof COMMAND.team; id: number }
+  | { kind: typeof COMMAND.ok; id: string }
+  | { kind: typeof COMMAND.drop; id: string }
+  | { kind: typeof COMMAND.team; id: string }
 
 // The seven sections of a handoff, by key.
 export type HandoffSection =

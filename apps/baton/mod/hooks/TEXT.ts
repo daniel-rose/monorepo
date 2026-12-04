@@ -57,18 +57,17 @@ const de = {
   resumeFailed: 'Das Eingabefeld ist gerade nicht verfügbar.',
   resumeFrame: (date: string) =>
     `Fortsetzung einer früheren Sitzung vom ${date}. Prüfe den Stand, bevor du handelst:`,
-  noteAdded: (id: number) => `Notiz #${id} gespeichert.`,
-  noteApproved: (id: number) => `Vorschlag #${id} übernommen.`,
-  noteDropped: (id: number) => `#${id} gelöscht.`,
+  noteAdded: (id: string) => `Notiz #${id} gespeichert.`,
+  noteKnown: 'Diese Notiz gibt es schon.',
+  noteApproved: (id: string) => `Vorschlag #${id} übernommen.`,
+  noteDropped: (id: string) => `#${id} gelöscht.`,
   noteMoved: (path: string, line: string) =>
     `In ${path} ergänzt (Commit und PR macht ihr selbst):\n${line}`,
   noteErrors: {
-    'not-found': (id: number) => `Keine Notiz #${id}.`,
-    'not-suggested': (id: number) => `#${id} ist kein offener Vorschlag.`,
-    'not-active': (id: number) =>
+    'not-found': (id: string) => `Keine Notiz #${id}.`,
+    'not-suggested': (id: string) => `#${id} ist kein offener Vorschlag.`,
+    'not-active': (id: string) =>
       `#${id} ist ein Vorschlag: erst übernehmen, dann ins Team.`,
-    'ids-exhausted': () =>
-      'Keine freie Notiz-ID mehr: .baton/notes.json prüfen.',
   },
   textProblems: {
     empty: 'Die Notiz ist leer.',
@@ -86,16 +85,16 @@ const de = {
   ignoreCreated: (path: string) =>
     `${path} angelegt: der Ordner ignoriert sich selbst.`,
   ignoreIneffective: (path: string) =>
-    `baton: ${path} enthält keine Zeile „*“; baton speichert dort nichts, bis sie wieder da ist.`,
+    `baton: ${path} ignoriert den Ordner nicht (die letzte Regel muss „*“ sein); baton speichert dort nichts, bis sie es wieder tut.`,
   listEmpty: 'Keine Notizen und keine Vorschläge.',
   listActive: 'Aktiv:',
   listSuggested: 'Vorschläge:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} neue Vorschläge – /baton zum Prüfen`,
   notesUnreadable: (path: string) =>
-    `${path} ist nicht lesbar; baton ändert die Datei nicht.`,
-  notesBusy:
-    'Die Notizen wurden gerade in einer anderen Sitzung geändert. Bitte noch einmal.',
+    `${path} ist nicht lesbar; baton ändert dort nichts.`,
+  teamBusy:
+    'Die Team-Notizen wurden gerade in einer anderen Sitzung geändert. Bitte noch einmal.',
   teamInBaton:
     'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.',
   failed: 'baton: Fehler, Details im Debug-Log (claude --debug).',
@@ -157,17 +156,17 @@ const en: typeof de = {
   resumeFailed: 'The prompt is not available right now.',
   resumeFrame: (date: string) =>
     `Continuing an earlier session from ${date}. Check the current state before you act:`,
-  noteAdded: (id: number) => `Note #${id} saved.`,
-  noteApproved: (id: number) => `Suggestion #${id} approved.`,
-  noteDropped: (id: number) => `#${id} deleted.`,
+  noteAdded: (id: string) => `Note #${id} saved.`,
+  noteKnown: 'That note exists already.',
+  noteApproved: (id: string) => `Suggestion #${id} approved.`,
+  noteDropped: (id: string) => `#${id} deleted.`,
   noteMoved: (path: string, line: string) =>
     `Added to ${path} (commit and PR are yours):\n${line}`,
   noteErrors: {
-    'not-found': (id: number) => `No note #${id}.`,
-    'not-suggested': (id: number) => `#${id} is no open suggestion.`,
-    'not-active': (id: number) =>
+    'not-found': (id: string) => `No note #${id}.`,
+    'not-suggested': (id: string) => `#${id} is no open suggestion.`,
+    'not-active': (id: string) =>
       `#${id} is a suggestion: approve it first, then move it.`,
-    'ids-exhausted': () => 'No note id left: check .baton/notes.json.',
   },
   textProblems: {
     empty: 'The note is empty.',
@@ -185,15 +184,16 @@ const en: typeof de = {
   ignoreCreated: (path: string) =>
     `Created ${path}: the folder ignores itself.`,
   ignoreIneffective: (path: string) =>
-    `baton: ${path} has no line "*"; baton saves nothing there until it is back.`,
+    `baton: ${path} does not ignore the folder (its last rule must be "*"); baton saves nothing there until it does.`,
   listEmpty: 'No notes and no suggestions.',
   listActive: 'Active:',
   listSuggested: 'Suggestions:',
   suggestionsAdded: (count: number) =>
     `baton: ${count} new suggestions – /baton to review`,
   notesUnreadable: (path: string) =>
-    `${path} cannot be read; baton leaves the file alone.`,
-  notesBusy: 'Another session changed the notes just now. Please try again.',
+    `${path} cannot be read; baton changes nothing there.`,
+  teamBusy:
+    'Another session changed the team notes just now. Please try again.',
   teamInBaton:
     'The team notes cannot live in .baton/, which holds the personal ones.',
   failed: 'baton: error, details in the debug log (claude --debug).',

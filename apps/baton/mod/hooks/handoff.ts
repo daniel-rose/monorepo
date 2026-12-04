@@ -61,6 +61,10 @@ const extract = (text: string, language: Language): string | undefined => {
   return lines.slice(start, end).join('\n').trim()
 }
 
+// Whether the summarizer closed the handoff with the end marker.
+const isMarked = (text: string): boolean =>
+  text.split(/\r?\n/).some(line => line.trim() === PROMPTS.handoffEnd)
+
 // Whether `instructions` carry baton's whole structure already, so a
 // compaction that passes through baton twice gets it once.
 const hasStructure = (instructions: string, language: Language): boolean =>
@@ -116,6 +120,7 @@ const handoff = {
   instructions,
   forkPrompt,
   extract,
+  isMarked,
   hasStructure,
   document,
   parse,

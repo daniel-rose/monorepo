@@ -10,9 +10,9 @@ describe('parseCommand', () => {
     ['save', { kind: 'save' }],
     ['resume', { kind: 'resume' }],
     ['remember list', { kind: 'list' }],
-    ['remember ok 3', { kind: 'ok', id: 3 }],
-    ['remember  drop   12', { kind: 'drop', id: 12 }],
-    ['remember team 7', { kind: 'team', id: 7 }],
+    ['remember ok a1b2c3-3', { kind: 'ok', id: 'a1b2c3-3' }],
+    ['remember  drop   #a1b2c3-12', { kind: 'drop', id: 'a1b2c3-12' }],
+    ['remember team A1B2C3-7', { kind: 'team', id: 'a1b2c3-7' }],
   ])('reads "%s"', (args, command) => {
     expect(parseCommand(args)).toEqual(command)
   })
@@ -27,8 +27,9 @@ describe('parseCommand', () => {
   it.each([
     'remember list all notes',
     'remember ok then',
-    'remember ok 0',
-    'remember drop 3 and 4',
+    'remember ok 3',
+    'remember ok a1b2c3-0',
+    'remember drop a1b2c3-3 and a1b2c3-4',
     'remember team',
   ])('reads "%s" as a note, not as a command', args => {
     expect(parseCommand(args)).toMatchObject({ kind: 'remember' })

@@ -187,13 +187,16 @@ test('keeps the readable notes when one change file cannot be read', async ($, o
     { id: 'f9e8d7-2', text: 'Tests run headless.', status: 'active' },
   ])
   const unreadable = Object.keys(seeded)[1] ?? ''
+  let isRefused = true
   const disk = setUp(on, {
     files: seeded,
-    isReadRefused: path => path === unreadable,
+    isReadRefused: path => isRefused && path === unreadable,
   })
   await start($)
 
-  expect(await context($)).toContain('- [#f9e8d7-1] Use pnpm, not npm.')
+  // The unread file could be the drop of a note that reads as active: the
+  // model gets no personal note until the log reads whole again.
+  expect(await context($)).toBeUndefined()
   expect(await baton($, 'remember list')).toBe(
     'Aktiv:\n#f9e8d7-1 Use pnpm, not npm.'
   )
@@ -202,6 +205,9 @@ test('keeps the readable notes when one change file cannot be read', async ($, o
     'Eine Notiz-Datei in .baton/notes/ ist gerade nicht lesbar; baton ändert keine Notiz, bis sie es wieder ist (Details im Debug-Log).'
   )
   expect(notesOnDisk(disk)).toHaveLength(2)
+
+  isRefused = false
+  expect(await context($)).toContain('- [#f9e8d7-2] Tests run headless.')
 })
 
 test('asks nothing while 20 suggestions are open', EVERY_TWO, async ($, on) => {

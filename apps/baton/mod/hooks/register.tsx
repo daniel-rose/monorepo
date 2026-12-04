@@ -628,8 +628,12 @@ const listAll = async ($: $, ctx: Ctx): Promise<string> => {
 const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
   const at = await locate($)
   if (at === undefined) return undefined
+  // With a change file unread, a note it dropped would read as active: the
+  // model gets no personal note until the log reads whole again. The panel
+  // and `remember list` still show what can be read.
+  const book = await loadNotes($, at)
   return frame.contextBlock({
-    active: noteLog.withStatus((await loadNotes($, at)).notes, 'active'),
+    active: book.unreadable > 0 ? [] : noteLog.withStatus(book.notes, 'active'),
     team: await loadTeam($, ctx, at),
     teamPath: ctx.options.teamNotesPath,
   })

@@ -63,6 +63,7 @@ type Place = { root: string; main: string }
 
 const SESSION_INITIAL: Session = {
   typed: [],
+  typedSinceSuggest: 0,
   typedSinceCompact: 0,
   suggestRun: null,
   compactRun: null,
@@ -90,7 +91,7 @@ const VIEW_INITIAL: View = {
 const session = atom(
   { plugin: 'baton', key: 'session' } as const,
   SESSION_INITIAL,
-  { shape: 'session-5' }
+  { shape: 'session-6' }
 )
 const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
   shape: 'view-1',
@@ -949,12 +950,36 @@ const keepSuggestions = async (
   return saved
 }
 
+// Puts the messages of a run that got no answer back before those typed
+// since, the newest within LIMITS.typedMaxChars, while the run is still
+// this conversation's. The count is not: the next run waits for
+// suggest_every new messages, so a model that keeps failing is asked no
+// more often than one that answers.
+const giveBack = async (
+  $: $,
+  token: string,
+  typed: readonly string[]
+): Promise<void> => {
+  await update($, session, value =>
+    value.suggestRun === token
+      ? {
+          ...value,
+          typed: value.typed.reduce(
+            (kept, message) => appendTyped(kept, message, LIMITS.typedMaxChars),
+            [...typed]
+          ),
+        }
+      : value
+  )
+}
+
 // Runs on a timer after a turn: the typed messages since the last run go
 // to a small model, and what it suggests is kept only once checked. With
 // the suggestions full it asks nothing, and the messages wait. The run
 // takes its messages out of the buffer as it starts, so what is typed
-// meanwhile waits for the next run, and it carries a token: a run that
-// settles after `/clear` changes nothing of the new conversation.
+// meanwhile waits for the next run; without an answer, they go back. It
+// carries a token: a run that settles after `/clear` changes nothing of
+// the new conversation.
 const suggest = async ($: $, ctx: Ctx): Promise<void> => {
   const at = await locate($)
   const state = await read($, session)
@@ -972,13 +997,14 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
   await update($, session, value => {
     const isFree =
       value.suggestRun === null &&
-      value.typed.length >= ctx.options.suggestEvery
+      value.typedSinceSuggest >= ctx.options.suggestEvery
     if (!isFree) return value
     typed = value.typed
-    return { ...value, typed: [], suggestRun: token }
+    return { ...value, typed: [], typedSinceSuggest: 0, suggestRun: token }
   })
   if (typed.length === 0) return
   const known = notes.map(note => note.text)
+  let isAnswered = false
   try {
     const reply = await $.model.complete({
       model: ctx.options.suggestModel,
@@ -991,6 +1017,7 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
       $.ui.log(`baton: no suggestions (${reply.reason})`, { to: 'debug' })
       return
     }
+    isAnswered = true
     const { candidates, malformed } = parseSuggestions(reply.text)
     const { clean, masked } = await unmasked($, candidates)
     const { accepted, rejected } = validateSuggestions({
@@ -1008,7 +1035,9 @@ const suggest = async ($: $, ctx: Ctx): Promise<void> => {
       { to: 'debug' }
     )
   } finally {
-    // The messages this run read are done with, whatever came of it.
+    // The messages an answer was checked against are done with, whatever
+    // came of it.
+    if (!isAnswered) await giveBack($, token, typed)
     await update($, session, value =>
       value.suggestRun === token ? { ...value, suggestRun: null } : value
     )
@@ -1076,7 +1105,7 @@ const afterTurn = async ($: $, ctx: Ctx): Promise<void> => {
   } else if (
     options.suggestions &&
     state.suggestRun === null &&
-    state.typed.length >= options.suggestEvery
+    state.typedSinceSuggest >= options.suggestEvery
   ) {
     $.clock.after(
       0,
@@ -1103,6 +1132,7 @@ const takeTyped = async (
       typed: learns
         ? appendTyped(value.typed, words, LIMITS.typedMaxChars)
         : value.typed,
+      typedSinceSuggest: value.typedSinceSuggest + (learns ? 1 : 0),
       typedSinceCompact: value.typedSinceCompact + 1,
       deltas: [],
     }

@@ -35,8 +35,12 @@ export type Delta = {
 
 // What the mod keeps for the running session.
 export type Session = {
-  // Typed messages since the last suggestion run (newest last).
+  // Typed messages for the next suggestion run (newest last), the newest
+  // within LIMITS.typedMaxChars.
   typed: string[]
+  // Typed messages since the last suggestion run started: one run per
+  // suggest_every of them, however long they are.
+  typedSinceSuggest: number
   // Typed messages since the last compaction: the auto-compaction cooldown.
   typedSinceCompact: number
   // The running suggestion run's token, null while none runs: a run that

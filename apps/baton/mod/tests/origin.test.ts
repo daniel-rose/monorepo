@@ -80,6 +80,59 @@ test(
 )
 
 test(
+  'runs after two typed messages, however long one is',
+  EVERY_TWO,
+  async ($, on) => {
+    const disk = setUp(on)
+    await start($)
+
+    await type($, 'Nutze immer pnpm statt npm hier.')
+    // A paste that fills the buffer alone: the first message makes way.
+    await type($, `Log:\n${'x'.repeat(40_000)}`)
+    await turn($)
+    await disk.clock.advance(0)
+
+    expect(disk.prompts).toHaveLength(1)
+  }
+)
+
+test(
+  'keeps the messages of a run the model did not answer',
+  EVERY_TWO,
+  async ($, on) => {
+    let isDown = true
+    const disk = setUp(on, {
+      isModelDown: () => isDown,
+      answer: [
+        'BEGIN_NOTES',
+        JSON.stringify({ text: 'Use pnpm.', quote: 'immer pnpm statt npm' }),
+        'END_NOTES',
+      ].join('\n'),
+    })
+    await start($)
+    await type($, 'Nutze immer pnpm statt npm hier.')
+    await type($, 'Und die Tests laufen nur headless.')
+    await turn($)
+    await disk.clock.advance(0)
+
+    // The next run waits for two new messages and reads the earlier too.
+    isDown = false
+    await type($, 'Weiter.')
+    await turn($)
+    await disk.clock.advance(0)
+    expect(disk.prompts).toHaveLength(1)
+
+    await type($, 'Und weiter.')
+    await turn($)
+    await disk.clock.advance(0)
+
+    expect(disk.prompts).toHaveLength(2)
+    expect(disk.prompts[1]).toContain('Nutze immer pnpm statt npm hier.')
+    expect(notesOnDisk(disk).map(({ text }) => text)).toEqual(['Use pnpm.'])
+  }
+)
+
+test(
   'asks nothing with suggestions off',
   { options: { suggestions: false, suggest_every: 1 } },
   async ($, on) => {

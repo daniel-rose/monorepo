@@ -68,6 +68,8 @@ type SetUp = {
   links?: Readonly<Record<string, string>>
   // What the suggestion model answers.
   answer?: string
+  // Whether the suggestion model fails to answer (overloaded).
+  isModelDown?: () => boolean
   // Runs while the suggestion model answers (e.g. a /clear meanwhile).
   whileAnswering?: () => Promise<void>
   percent?: number
@@ -248,6 +250,17 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
   on('model.complete', async (_, e) => {
     disk.prompts.push(e.prompt)
     await given.whileAnswering?.()
+    if (given.isModelDown?.() === true) {
+      return {
+        value: {
+          isAnswered: false,
+          reason: 'api-error',
+          status: 529,
+          error: 'overloaded',
+          usage: { ...USAGE, input_tokens: 0, output_tokens: 0 },
+        },
+      }
+    }
     return {
       value: { isAnswered: true, text: given.answer ?? '', usage: USAGE },
     }

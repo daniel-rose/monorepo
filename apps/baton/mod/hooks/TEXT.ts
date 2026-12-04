@@ -59,6 +59,8 @@ const de = {
   resumeFailed: 'Das Eingabefeld ist gerade nicht verfügbar.',
   resumeFrame: (date: string) =>
     `Fortsetzung einer früheren Sitzung vom ${date}. Prüfe den Stand, bevor du handelst:`,
+  resumeOtherSession:
+    '(Diese Übergabe stammt aus einer anderen Sitzung in diesem Checkout.)',
   noteAdded: (id: string) => `Notiz #${id} gespeichert.`,
   noteKnown: 'Diese Notiz gibt es schon.',
   noteApproved: (id: string) => `Vorschlag #${id} übernommen.`,
@@ -162,6 +164,8 @@ const en: typeof de = {
   resumeFailed: 'The prompt is not available right now.',
   resumeFrame: (date: string) =>
     `Continuing an earlier session from ${date}. Check the current state before you act:`,
+  resumeOtherSession:
+    '(This handoff comes from another session in this checkout.)',
   noteAdded: (id: string) => `Note #${id} saved.`,
   noteKnown: 'That note exists already.',
   noteApproved: (id: string) => `Suggestion #${id} approved.`,

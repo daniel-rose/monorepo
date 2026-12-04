@@ -20,6 +20,8 @@ const LIMITS = {
   // a name is taken only where two sessions share their tag and a number
   // at once.
   eventNameAttempts: 3,
+  // What `$.session.redact` takes at once (it rejects a longer text).
+  redactMaxChars: 100_000,
 } as const
 
 export default LIMITS

@@ -59,6 +59,11 @@ type SetUp = {
   isReadRefused?: (path: string) => boolean
   // The main checkout `vcs.detect` names is not there.
   isMainRootMissing?: boolean
+  // What the engine's masking does (`session.redact`); by default nothing.
+  redact?: (text: string) => string
+  // What the compaction's summary says, in place of baton's sections, the
+  // end marker and the engine's frame.
+  summary?: string
 }
 
 const resolve = (disk: Disk, path: string): string => {
@@ -137,7 +142,9 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
       rateLimits: [],
     },
   }))
-  on('session.redact', (_, e) => ({ value: e.text }))
+  on('session.redact', (_, e) => ({
+    value: given.redact?.(e.text) ?? e.text,
+  }))
   on('fs.stat', (_, e) => {
     const real = resolve(disk, e.path)
     const kind = disk.files.has(real)
@@ -225,13 +232,23 @@ const setUp = (on: On, given: SetUp = {}): Disk => {
       ...(e.agentId === undefined ? {} : { agentId: e.agentId }),
     })
     return {
-      // As the summarizer is asked to: the sections, then the end marker,
-      // then the engine's own frame.
       messages: [
         {
           role: 'user',
-          text: '## Ziel\nShip baton.\n\n<!-- end of baton handoff -->\n\nContinue without asking.',
+          // As the summarizer is asked to: the sections, then the end
+          // marker, then the engine's own frame.
+          text:
+            given.summary ??
+            '## Ziel\nShip baton.\n\n<!-- end of baton handoff -->\n\nContinue without asking.',
           toolUses: [],
+        },
+        // A message the compaction kept: part of the transcript, not of
+        // what the summarizer wrote.
+        {
+          role: 'user',
+          text: '## Ziel\nKept from before.',
+          toolUses: [],
+          handle: 'kept-1',
         },
       ],
     }
@@ -324,6 +341,16 @@ const teamDir = (root = ROOT) => `${root}/docs/baton`
 const masked = (text: string | undefined): string =>
   (text ?? '').replace(/a1b2c3d4[0-9a-f]{8}/g, 'a1b2c3d4~')
 
+// This session's handoff file (its writer's), and another writer's.
+const handoffFile = (disk: Disk, root = ROOT): string | undefined =>
+  [...disk.files.entries()].find(
+    ([path]) =>
+      path.startsWith(`${root}/.baton/`) &&
+      /\/handoff-a1b2c3d4[0-9a-f]{8}\.md$/.test(path)
+  )?.[1]
+const otherHandoff = (writer: string, root = ROOT) =>
+  `${root}/.baton/handoff-${writer}.md`
+
 // The files in the team folder, `name: text`, in name order.
 const teamFiles = (disk: Disk, root = ROOT): string[] => {
   const prefix = `${teamDir(root)}/`
@@ -350,6 +377,8 @@ const batonEngine = {
   teamDir,
   teamFiles,
   masked,
+  handoffFile,
+  otherHandoff,
 } as const
 
 export default batonEngine

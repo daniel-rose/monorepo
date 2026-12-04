@@ -1,7 +1,13 @@
 import LIMITS from './LIMITS'
 import PROMPTS from './PROMPTS'
 import TEXT from './TEXT'
-import type { Handoff, HandoffSection, Language } from './types'
+import type {
+  ChosenHandoff,
+  Handoff,
+  HandoffFile,
+  HandoffSection,
+  Language,
+} from './types'
 
 const SECTIONS: readonly HandoffSection[] = [
   'goal',
@@ -13,8 +19,13 @@ const SECTIONS: readonly HandoffSection[] = [
   'next',
 ]
 
-// The first line of .baton/handoff.md: when it was saved.
+// The first line of a handoff file: when it was saved.
 const STAMP = /^<!-- baton handoff, saved (\S+) -->$/
+// A handoff file in .baton/: one per writer (noteLog.writerOf), so two
+// sessions in one checkout keep a handoff each.
+const FILE = /^handoff-([a-z0-9]{1,32})\.md$/
+// The part of a writer that names its session.
+const SESSION_PART = 8
 
 // The sections as the summarizer is told them: the heading quoted, its
 // hint beside it, so the hint does not end up in the heading.
@@ -39,14 +50,14 @@ const isHeading = (line: string, heading: string): boolean =>
 // as to go on without asking, which `/baton resume` must not hand on):
 // from the first heading to the end marker the summarizer is asked for.
 // Without the marker, the last section ends at its first blank line after
-// content. A text without the first heading stays as it is; one with it but
-// with no end (no marker, no last heading) is undefined: its end cannot be
-// told from the engine's frame, so it is not kept.
+// content. Undefined for a text without the first heading, or with it but
+// with no end (no marker, no last heading): where baton's sections cannot
+// be told from the engine's frame, nothing is kept.
 const extract = (text: string, language: Language): string | undefined => {
   const { headings } = TEXT[language]
   const lines = text.split(/\r?\n/)
   const start = lines.findIndex(line => isHeading(line, headings.goal))
-  if (start < 0) return text.trim()
+  if (start < 0) return undefined
   const marker = lines.findIndex(
     (line, index) => index > start && line.trim() === PROMPTS.handoffEnd
   )
@@ -107,16 +118,67 @@ const isFresh = (savedAt: number | undefined, now: number): boolean =>
 const formatTime = (at: number): string =>
   `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
-// What `/baton resume` puts into the prompt, for the person to read and send.
-const resumeText = (handoff: Handoff, language: Language): string => {
-  const date =
-    handoff.savedAt === undefined
-      ? TEXT[language].unknown
-      : formatTime(handoff.savedAt)
-  return `${TEXT[language].resumeFrame(date)}\n\n${handoff.body}\n`
+// What `/baton resume` puts into the prompt, for the person to read and send;
+// it says so when the handoff is another session's.
+const resumeText = (chosen: ChosenHandoff, language: Language): string => {
+  const text = TEXT[language]
+  const { savedAt, body } = chosen.handoff
+  const date = savedAt === undefined ? text.unknown : formatTime(savedAt)
+  const frame = chosen.isOtherSession
+    ? `${text.resumeFrame(date)} ${text.resumeOtherSession}`
+    : text.resumeFrame(date)
+  return `${frame}\n\n${body}\n`
+}
+
+const fileName = (writer: string): string => `handoff-${writer}.md`
+
+// The writer a handoff file belongs to, or undefined for another file.
+const writerOfFile = (name: string): string | undefined => FILE.exec(name)?.[1]
+
+const newest = (files: readonly HandoffFile[]): HandoffFile | undefined =>
+  [...files].sort(
+    (a, b) =>
+      (b.handoff.savedAt ?? -Infinity) - (a.handoff.savedAt ?? -Infinity)
+  )[0]
+
+// The handoff to resume: this writer's own; else the newest of its session
+// (another process that resumed it); else the newest of any session in this
+// checkout, marked as another session's.
+const choose = (
+  files: readonly HandoffFile[],
+  writer: string
+): ChosenHandoff | undefined => {
+  const own = files.find(file => file.writer === writer)
+  if (own !== undefined) return { ...own, isOtherSession: false }
+  const session = writer.slice(0, SESSION_PART)
+  const ofSession = newest(
+    files.filter(file => file.writer.slice(0, SESSION_PART) === session)
+  )
+  if (ofSession !== undefined) return { ...ofSession, isOtherSession: false }
+  const any = newest(files)
+  return any === undefined ? undefined : { ...any, isOtherSession: true }
+}
+
+// The text in pieces of at most `max` characters, cut after a line where it
+// can be: `$.session.redact` takes 100,000 characters at most.
+const pieces = (text: string, max: number): string[] => {
+  const result: string[] = []
+  let rest = text
+  while (rest.length > max) {
+    const cut = rest.lastIndexOf('\n', max - 1)
+    const end = cut > 0 ? cut + 1 : max
+    result.push(rest.slice(0, end))
+    rest = rest.slice(end)
+  }
+  if (rest !== '' || result.length === 0) result.push(rest)
+  return result
 }
 
 const handoff = {
+  fileName,
+  writerOfFile,
+  choose,
+  pieces,
   instructions,
   forkPrompt,
   extract,

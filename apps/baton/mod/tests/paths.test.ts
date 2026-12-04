@@ -274,7 +274,9 @@ test('writes nothing to .baton/ where its ignore file cannot be placed', async (
     ],
   })
 
-  expect(disk.files.has(`${root}/.baton/handoff.md`)).toBe(false)
+  expect(
+    [...disk.files.keys()].filter(path => path.startsWith(`${root}/.baton/`))
+  ).toEqual([])
   expect(disk.logs.join('\n')).toContain('refused to write .baton/.gitignore')
 })
 
@@ -357,8 +359,9 @@ for (const ignore of ['', '  *  \n', '*\n!notes\n']) {
 
 test('answers the command when only the panel fails to redraw', async ($, on) => {
   setUp(on, {
-    files: { [`${root}/.baton/handoff.md`]: 'Body.\n' },
-    isReadRefused: path => path === `${root}/.baton/handoff.md`,
+    files: { [`${root}/.baton/handoff-f9e8d7c6zzzzzzzz.md`]: 'Body.\n' },
+    isReadRefused: path =>
+      path === `${root}/.baton/handoff-f9e8d7c6zzzzzzzz.md`,
   })
   await start($)
 

@@ -1,11 +1,10 @@
 // Where baton keeps its files, inside the project only: personal notes in
 // the repository's main checkout (shared by its worktrees), the last handoff
-// in the checkout the session runs in.
+// of each writer in the checkout the session runs in (handoff.fileName).
 const STORAGE = {
   dirName: '.baton',
   // The personal notes as a log of changes, one file each (noteLog).
   notesDirName: 'notes',
-  handoffFileName: 'handoff.md',
   // `.baton/.gitignore` ignores the folder itself: no tracked file changes.
   ignoreFileName: '.gitignore',
   ignoreText: '*\n',

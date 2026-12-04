@@ -29,8 +29,9 @@ import TEXT from './TEXT'
 import type {
   BatonCommand,
   Candidate,
+  ChosenHandoff,
   Delta,
-  Handoff,
+  HandoffFile,
   Language,
   Note,
   NoteEvent,
@@ -219,7 +220,6 @@ const writeBaton = async (
 // --- Notes --------------------------------------------------------------
 
 const NOTES_DIR = [STORAGE.dirName, STORAGE.notesDirName]
-const HANDOFF = [STORAGE.dirName, STORAGE.handoffFileName]
 
 // The personal notes and the log they come from (noteLog).
 type NoteBook = { notes: Note[]; names: string[]; events: NoteEvent[] }
@@ -356,8 +356,7 @@ const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
   const at = await locate($)
   const notes = at === undefined ? [] : (await loadNotes($, at)).notes
   const team = at === undefined ? [] : await loadTeam($, ctx, at)
-  const saved =
-    at === undefined ? undefined : await readBelow($, at.root, HANDOFF)
+  const saved = await loadHandoff($)
   const { context } = await $.session.usage()
   const suggestions = noteLog.withStatus(notes, 'suggested')
   await update($, view, current => ({
@@ -365,7 +364,7 @@ const refresh = async ($: $, ctx: Ctx, status?: string): Promise<void> => {
     isMemoryOn: at !== undefined,
     contextPercent: context.percent,
     thresholdPercent: ctx.options.thresholdPercent,
-    handoffAt: saved === undefined ? undefined : handoff.parse(saved).savedAt,
+    handoffAt: saved?.handoff.savedAt,
     suggestions,
     notes: noteLog.withStatus(notes, 'active'),
     teamCount: team.length,
@@ -552,22 +551,33 @@ const contextText = async ($: $, ctx: Ctx): Promise<string | undefined> => {
 
 // --- Handoff --------------------------------------------------------------
 
+// The text with every credential the engine finds masked, in pieces of what
+// `$.session.redact` takes at once.
+const redactAll = async ($: $, text: string): Promise<string> => {
+  let masked = ''
+  for (const piece of handoff.pieces(text, LIMITS.redactMaxChars)) {
+    masked += await $.session.redact(piece)
+  }
+  return masked
+}
+
+// Keeps baton's sections of a summary as this writer's handoff, credentials
+// masked. A summary whose sections cannot be told from the engine's frame
+// leaves the last handoff as it is.
 const saveHandoff = async (
   $: $,
   ctx: Ctx,
   body: string
 ): Promise<string | undefined> => {
   const sections = handoff.extract(body, ctx.options.language)
-  if (sections === undefined) {
-    // Begun but not ended: the earlier handoff stays rather than one that
-    // carries the engine's frame.
-    $.ui.log('baton: the handoff has no end; the last one stays', {
-      to: 'debug',
-    })
+  if (sections === undefined || sections === '') {
+    $.ui.log(
+      "baton: the summary holds no whole handoff (baton's headings and its end); the last one stays",
+      { to: 'debug' }
+    )
     return undefined
   }
-  if (sections === '') return undefined
-  if (sections !== body.trim() && !handoff.isMarked(body)) {
+  if (!handoff.isMarked(body)) {
     // Without the end marker, the last section ends at its first blank line:
     // what followed it there is not kept.
     $.ui.log(
@@ -577,20 +587,40 @@ const saveHandoff = async (
   }
   const at = await locate($)
   if (at === undefined) return undefined
+  const masked = await redactAll($, sections)
   return writeBaton(
     $,
     ctx,
     at.root,
-    [STORAGE.handoffFileName],
-    handoff.document(sections, await $.clock.now())
+    [handoff.fileName(await writerOf($))],
+    handoff.document(masked, await $.clock.now())
   )
 }
 
-const loadHandoff = async ($: $): Promise<Handoff | undefined> => {
+// The handoff files of this checkout's .baton/, one per writer. One baton
+// cannot read is left out and logged.
+const loadHandoffs = async ($: $, at: Place): Promise<HandoffFile[]> => {
+  const dir = await place($, at.root, [STORAGE.dirName])
+  if (dir === undefined || !(await $.fs.exists(dir))) return []
+  const files: HandoffFile[] = []
+  for (const entry of await $.fs.list(dir)) {
+    const writer = handoff.writerOfFile(entry.name)
+    if (entry.kind !== 'file' || writer === undefined) continue
+    const raw = await readBelow($, at.root, [STORAGE.dirName, entry.name])
+    if (raw === undefined) {
+      $.ui.log(`baton: left out ${entry.name}`, { to: 'debug' })
+    } else {
+      files.push({ writer, handoff: handoff.parse(raw) })
+    }
+  }
+  return files
+}
+
+// The handoff to resume (handoff.choose), or undefined with none.
+const loadHandoff = async ($: $): Promise<ChosenHandoff | undefined> => {
   const at = await locate($)
-  const raw =
-    at === undefined ? undefined : await readBelow($, at.root, HANDOFF)
-  return raw === undefined ? undefined : handoff.parse(raw)
+  if (at === undefined) return undefined
+  return handoff.choose(await loadHandoffs($, at), await writerOf($))
 }
 
 // A hint, never the handoff itself: nothing is injected.
@@ -598,7 +628,7 @@ const announceHandoff = async ($: $, ctx: Ctx): Promise<void> => {
   const saved = await loadHandoff($)
   if (
     saved !== undefined &&
-    handoff.isFresh(saved.savedAt, await $.clock.now())
+    handoff.isFresh(saved.handoff.savedAt, await $.clock.now())
   ) {
     $.ui.toast(ctx.text.handoffAvailable)
   }

@@ -91,6 +91,12 @@ export type HandoffSection =
 
 export type Handoff = { savedAt: number | undefined; body: string }
 
+// A handoff file of .baton/ and the writer that saved it.
+export type HandoffFile = { writer: string; handoff: Handoff }
+
+// The handoff `/baton resume` hands on, and whether another session saved it.
+export type ChosenHandoff = HandoffFile & { isOtherSession: boolean }
+
 // A path to write, checked against the project root.
 export type PathProblem =
   'empty' | 'absolute' | 'parent' | 'forbidden' | 'outside'

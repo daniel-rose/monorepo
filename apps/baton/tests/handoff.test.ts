@@ -64,12 +64,12 @@ describe('handoff.extract', () => {
     )
   })
 
-  it('keeps a text without the sections as it is', () => {
-    expect(handoff.extract('  Just a summary.\n', 'de')).toBe('Just a summary.')
+  it('keeps nothing of a text without the sections', () => {
+    expect(handoff.extract('  Just a summary.\n', 'de')).toBeUndefined()
   })
 
   it('looks for the headings of the language', () => {
-    expect(handoff.extract(SUMMARY, 'en')).toBe(SUMMARY)
+    expect(handoff.extract(SUMMARY, 'en')).toBeUndefined()
   })
 
   it('keeps nothing of a handoff that begins but never ends', () => {
@@ -171,10 +171,68 @@ describe('handoff.isFresh', () => {
 })
 
 describe('handoff.resumeText', () => {
+  const chosen = (isOtherSession: boolean) => ({
+    writer: 'a1b2c3d49f3e2d1c',
+    handoff: { savedAt: SAVED, body: 'Body.' },
+    isOtherSession,
+  })
+
   it('frames the handoff for the person to check and send', () => {
-    expect(handoff.resumeText({ savedAt: SAVED, body: 'Body.' }, 'de')).toBe(
+    expect(handoff.resumeText(chosen(false), 'de')).toBe(
       'Fortsetzung einer früheren Sitzung vom 2026-12-01 10:30 UTC. Prüfe den Stand, bevor du handelst:\n\nBody.\n'
     )
+  })
+
+  it('says when another session saved it', () => {
+    expect(handoff.resumeText(chosen(true), 'en')).toBe(
+      'Continuing an earlier session from 2026-12-01 10:30 UTC. Check the current state before you act: (This handoff comes from another session in this checkout.)\n\nBody.\n'
+    )
+  })
+})
+
+describe('handoff files', () => {
+  const file = (writer: string, savedAt: number | undefined) => ({
+    writer,
+    handoff: { savedAt, body: writer },
+  })
+  const OWN = 'a1b2c3d49f3e2d1c'
+
+  it('names a file per writer, and reads the writer back', () => {
+    expect(handoff.fileName(OWN)).toBe('handoff-a1b2c3d49f3e2d1c.md')
+    expect(handoff.writerOfFile('handoff-a1b2c3d49f3e2d1c.md')).toBe(OWN)
+    expect(handoff.writerOfFile('handoff.md')).toBeUndefined()
+    expect(handoff.writerOfFile('handoff-../x.md')).toBeUndefined()
+  })
+
+  it('resumes the writer’s own handoff first', () => {
+    const files = [file('f9e8d7c6zzzzzzzz', 3), file(OWN, 1)]
+
+    expect(handoff.choose(files, OWN)?.writer).toBe(OWN)
+  })
+
+  it('then the newest of the same session, then the newest of any', () => {
+    const ofSession = [
+      file('f9e8d7c6zzzzzzzz', 3),
+      file('a1b2c3d4zzzzzzzz', 2),
+      file('a1b2c3d4yyyyyyyy', 1),
+    ]
+    expect(handoff.choose(ofSession, OWN)).toMatchObject({
+      writer: 'a1b2c3d4zzzzzzzz',
+      isOtherSession: false,
+    })
+
+    const others = [file('f9e8d7c6zzzzzzzz', 3), file('e7d6c5b4zzzzzzzz', 4)]
+    expect(handoff.choose(others, OWN)).toMatchObject({
+      writer: 'e7d6c5b4zzzzzzzz',
+      isOtherSession: true,
+    })
+    expect(handoff.choose([], OWN)).toBeUndefined()
+  })
+
+  it('cuts a long text into pieces after a line', () => {
+    expect(handoff.pieces('aaa\nbbb\nccc', 8)).toEqual(['aaa\nbbb\n', 'ccc'])
+    expect(handoff.pieces('abcdefghij', 4)).toEqual(['abcd', 'efgh', 'ij'])
+    expect(handoff.pieces('', 4)).toEqual([''])
   })
 })
 

@@ -59,7 +59,7 @@ Nach `remember` ist alles Notiztext, außer der Rest lautet genau `list` oder `o
 - **Die Übergabe wird nie als Prompt abgeschickt.** `/baton resume` füllt nur das Eingabefeld.
 - **Keine Schreibzugriffe** auf `CLAUDE.md`, `AGENTS.md`, `.claude/` oder `.git/`. Es gibt keine generierten Hooks und keinen ausführbaren Code aus Modell-Ausgaben.
 - **Pfade gehärtet:** Jeder Zugriff löst den Pfad auf (`realPath`, Links verfolgt) und bleibt unterhalb des Repositorys. Ein Link nach außen oder ins Leere wird abgelehnt. Die Team-Notizen dürfen nicht in einem `.baton`-Ordner landen, auch nicht über einen Link.
-- **Mehrere Sitzungen gleichzeitig:** Jede Änderung an den persönlichen Notizen ist eine eigene Datei, die nie überschrieben wird. Zwei Worktrees, die gleichzeitig schreiben, verlieren deshalb nichts voneinander. Die Team-Datei ist eine einzige Markdown-Datei: baton liest sie nach dem Schreiben noch einmal und hängt seine Zeile erneut an, falls eine andere Sitzung sie überschrieben hat. Erst danach verschwindet die persönliche Notiz.
+- **Mehrere Sitzungen gleichzeitig:** Jede Änderung an den persönlichen Notizen ist eine eigene Datei, die nie überschrieben wird. Zwei Worktrees, die gleichzeitig schreiben, verlieren deshalb nichts voneinander. Für die Team-Notizen gilt dasselbe: Jede Notiz ist eine eigene Datei mit einem Namen, den nur diese Sitzung vergibt. So kollidieren weder zwei Sitzungen noch zwei PRs aus dem Team.
 - **`.baton/.gitignore`:** Die letzte Regel muss `*` sein. Fehlt sie, speichert baton dort nichts.
 - **Zugangsdaten:** Notiz und Zitat werden gegen eigene Muster zu allen Regeln von secretlints `preset-recommend` geprüft und zusätzlich gegen die Maskierung der Engine (`$.session.redact`).
 - **Kein `$.http`, kein `$.process`, kein `$.store`.** Modellaufrufe laufen nur über die Sitzung selbst (`$.model.complete`, `$.model.fork`, Kompaktierung). Es gibt keine Laufzeit-Abhängigkeiten.
@@ -68,26 +68,26 @@ Nach `remember` ist alles Notiztext, außer der Rest lautet genau `list` oder `o
 
 ### Was wo gespeichert wird
 
-| Was                                         | Wo                                                                                                                                                                                                                   |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Persönliche Notizen und Vorschläge          | `<Haupt-Checkout>/.baton/notes/`, eine kleine JSON-Datei pro Änderung (anlegen, übernehmen, löschen, ins Team), geteilt von allen Worktrees des Repos                                                                |
-| Letzte Übergabe                             | `<Checkout>/.baton/handoff.md`, je Worktree                                                                                                                                                                          |
-| `.baton/.gitignore` (`*`)                   | beim ersten Schreiben angelegt: Der Ordner ignoriert sich selbst, keine getrackte Datei ändert sich                                                                                                                  |
-| Team-Notizen                                | `team_notes_path` (Standard `docs/claude-notes.md`), eine Markdown-Liste `- …`. baton liest höchstens 8.000 Zeichen davon und schreibt nur bei `/baton remember team <id>` oder _Ins Team_. Commit und PR machst du. |
-| Getippte Nachrichten, Zähler, Panel-Zustand | nur im Speicher der Sitzung (`$.state`), höchstens 40.000 Zeichen, geleert bei Sitzungsende und `/clear`                                                                                                             |
+| Was                                         | Wo                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Persönliche Notizen und Vorschläge          | `<Haupt-Checkout>/.baton/notes/`, eine kleine JSON-Datei pro Änderung (anlegen, übernehmen, löschen, ins Team), geteilt von allen Worktrees des Repos                                                                                                                                                                                                                                |
+| Letzte Übergabe                             | `<Checkout>/.baton/handoff.md`, je Worktree                                                                                                                                                                                                                                                                                                                                          |
+| `.baton/.gitignore` (`*`)                   | beim ersten Schreiben angelegt: Der Ordner ignoriert sich selbst, keine getrackte Datei ändert sich                                                                                                                                                                                                                                                                                  |
+| Team-Notizen                                | `team_notes_path` (Standard `docs/claude-notes/`), ein Ordner mit Markdown-Dateien. baton liest jede Zeile `- …` aller `*.md` darin, höchstens 8.000 Zeichen. Nur bei `/baton remember team <id>` oder _Ins Team_ legt baton eine neue Datei an, z. B. `20261204-093142-a1b2c3-2-squash-merges-only.md`. Bestehende Dateien ändert baton nie. Löschen, Commit und PR macht das Team. |
+| Getippte Nachrichten, Zähler, Panel-Zustand | nur im Speicher der Sitzung (`$.state`), höchstens 40.000 Zeichen, geleert bei Sitzungsende und `/clear`                                                                                                                                                                                                                                                                             |
 
 Nach `~/.claude` schreibt baton nichts. Außerhalb eines Repositorys ist das Gedächtnis aus, dann wird nichts gespeichert. Die Übergabe-Struktur bleibt trotzdem aktiv.
 
 ### Einstellungen (`/config`)
 
-| Option              | Standard               |                                                           |
-| ------------------- | ---------------------- | --------------------------------------------------------- |
-| `language`          | `de`                   | `de` oder `en`: Oberfläche und Überschriften der Übergabe |
-| `threshold_percent` | `70`                   | `0` bis `95`, `0` = nur eingebaute Auto-Kompaktierung     |
-| `suggestions`       | `true`                 | Vorschläge an oder aus                                    |
-| `suggest_every`     | `8`                    | getippte Nachrichten pro Vorschlagslauf                   |
-| `suggest_model`     | `haiku`                | `haiku` oder `sonnet`                                     |
-| `team_notes_path`   | `docs/claude-notes.md` | relativ zum Repository                                    |
+| Option              | Standard            |                                                           |
+| ------------------- | ------------------- | --------------------------------------------------------- |
+| `language`          | `de`                | `de` oder `en`: Oberfläche und Überschriften der Übergabe |
+| `threshold_percent` | `70`                | `0` bis `95`, `0` = nur eingebaute Auto-Kompaktierung     |
+| `suggestions`       | `true`              | Vorschläge an oder aus                                    |
+| `suggest_every`     | `8`                 | getippte Nachrichten pro Vorschlagslauf                   |
+| `suggest_model`     | `haiku`             | `haiku` oder `sonnet`                                     |
+| `team_notes_path`   | `docs/claude-notes` | Ordner, relativ zum Repository                            |
 
 ### Deinstallation
 
@@ -152,7 +152,7 @@ After `remember` everything is the note's text, unless the rest is exactly `list
 - **The handoff is never sent as a prompt.** `/baton resume` only fills the prompt box.
 - **No writes** to `CLAUDE.md`, `AGENTS.md`, `.claude/` or `.git/`. There are no generated hooks and no executable code from model output.
 - **Hardened paths:** every access resolves the path (`realPath`, links followed) and stays below the repository. A link out of it, or into nothing, is refused. The team notes may not land in a `.baton` folder, through a link neither.
-- **Several sessions at once:** every change of the personal notes is a file of its own that is never overwritten, so two worktrees writing at once lose nothing of each other. The team file is one Markdown file: after its write baton reads it again and appends its line again if another session overwrote it, and only then removes the personal note.
+- **Several sessions at once:** every change of the personal notes is a file of its own that is never overwritten, so two worktrees writing at once lose nothing of each other. The team notes work the same way: every note is a file of its own, under a name only that session hands out, so neither two sessions nor two pull requests of the team collide.
 - **`.baton/.gitignore`:** its last rule must be `*`; without it baton saves nothing there.
 - **Credentials:** a note and its quote are checked against patterns for every rule of secretlint's `preset-recommend`, and against the engine's own masking (`$.session.redact`).
 - **No `$.http`, no `$.process`, no `$.store`.** Model calls go through the session only (`$.model.complete`, `$.model.fork`, compaction). There are no runtime dependencies.
@@ -161,26 +161,26 @@ After `remember` everything is the note's text, unless the rest is exactly `list
 
 ### What is stored where
 
-| What                                  | Where                                                                                                                                                                                                       |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Personal notes and suggestions        | `<main checkout>/.baton/notes/`, one small JSON file per change (add, approve, delete, to team), shared by all worktrees of the repository                                                                  |
-| Last handoff                          | `<checkout>/.baton/handoff.md`, per worktree                                                                                                                                                                |
-| `.baton/.gitignore` (`*`)             | created on the first write: the folder ignores itself, no tracked file changes                                                                                                                              |
-| Team notes                            | `team_notes_path` (default `docs/claude-notes.md`), a Markdown list `- …`. baton reads at most 8,000 characters of it and writes only on `/baton remember team <id>` or _To team_. Commit and PR are yours. |
-| Typed messages, counters, panel state | the session's memory only (`$.state`), at most 40,000 characters, cleared at the session's end and on `/clear`                                                                                              |
+| What                                  | Where                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Personal notes and suggestions        | `<main checkout>/.baton/notes/`, one small JSON file per change (add, approve, delete, to team), shared by all worktrees of the repository                                                                                                                                                                                                                            |
+| Last handoff                          | `<checkout>/.baton/handoff.md`, per worktree                                                                                                                                                                                                                                                                                                                          |
+| `.baton/.gitignore` (`*`)             | created on the first write: the folder ignores itself, no tracked file changes                                                                                                                                                                                                                                                                                        |
+| Team notes                            | `team_notes_path` (default `docs/claude-notes/`), a folder of Markdown files. baton reads every `- …` line of every `*.md` in it, at most 8,000 characters. Only on `/baton remember team <id>` or _To team_ does it add a new file, e.g. `20261204-093142-a1b2c3-2-squash-merges-only.md`; it never changes an existing one. Deleting, commit and PR are the team's. |
+| Typed messages, counters, panel state | the session's memory only (`$.state`), at most 40,000 characters, cleared at the session's end and on `/clear`                                                                                                                                                                                                                                                        |
 
 baton writes nothing to `~/.claude`. Outside a repository, memory is off and nothing is stored; the handoff structure stays active.
 
 ### Settings (`/config`)
 
-| Option              | Default                |                                                    |
-| ------------------- | ---------------------- | -------------------------------------------------- |
-| `language`          | `de`                   | `de` or `en`: interface and the handoff's headings |
-| `threshold_percent` | `70`                   | `0` to `95`, `0` = built-in auto-compaction only   |
-| `suggestions`       | `true`                 | suggestions on or off                              |
-| `suggest_every`     | `8`                    | typed messages per suggestion run                  |
-| `suggest_model`     | `haiku`                | `haiku` or `sonnet`                                |
-| `team_notes_path`   | `docs/claude-notes.md` | relative to the repository                         |
+| Option              | Default             |                                                    |
+| ------------------- | ------------------- | -------------------------------------------------- |
+| `language`          | `de`                | `de` or `en`: interface and the handoff's headings |
+| `threshold_percent` | `70`                | `0` to `95`, `0` = built-in auto-compaction only   |
+| `suggestions`       | `true`              | suggestions on or off                              |
+| `suggest_every`     | `8`                 | typed messages per suggestion run                  |
+| `suggest_model`     | `haiku`             | `haiku` or `sonnet`                                |
+| `team_notes_path`   | `docs/claude-notes` | folder, relative to the repository                 |
 
 ### Uninstall
 

@@ -12,7 +12,6 @@
   "calls": [
     "clock.after",
     "clock.now",
-    "clock.sleep",
     "command.register",
     "fs.exists",
     "fs.list",

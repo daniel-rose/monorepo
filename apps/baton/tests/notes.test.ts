@@ -260,15 +260,39 @@ describe('teamNotes', () => {
     ).toEqual(['One', 'Two', 'Three'])
   })
 
-  it('appends one line', () => {
-    expect(teamNotes.append('# Notes\n- One', 'Two\nlines')).toEqual({
-      content: '# Notes\n- One\n- Two lines\n',
+  it('writes one note per file', () => {
+    expect(teamNotes.content('Two\nlines')).toEqual({
+      content: '- Two lines\n',
       line: '- Two lines',
     })
-    expect(teamNotes.append(undefined, 'First')).toEqual({
-      content: '- First\n',
-      line: '- First',
-    })
+  })
+
+  it('names a file by time, session, number and a few words', () => {
+    expect(
+      teamNotes.fileName(
+        Date.UTC(2026, 11, 4, 9, 31, 42),
+        'a1b2c3',
+        2,
+        'Squash merges only.'
+      )
+    ).toBe('20261204-093142-a1b2c3-2-squash-merges-only.md')
+  })
+
+  it.each([
+    ['Größe prüfen, ä ö ü', 'groesse-pruefen-ae-oe-ue'],
+    ['Café  — déjà vu!', 'cafe-deja-vu'],
+    ['  ---  ', 'note'],
+    ['x'.repeat(60), 'x'.repeat(40)],
+    ['../../etc/passwd', 'etc-passwd'],
+  ])('slugs %j as %j', (text, slug) => {
+    expect(teamNotes.slug(text)).toBe(slug)
+  })
+
+  it('reads Markdown files only, no hidden ones', () => {
+    expect(teamNotes.isNoteFile('20261204-a.md')).toBe(true)
+    expect(teamNotes.isNoteFile('README.MD')).toBe(true)
+    expect(teamNotes.isNoteFile('.draft.md')).toBe(false)
+    expect(teamNotes.isNoteFile('notes.txt')).toBe(false)
   })
 })
 

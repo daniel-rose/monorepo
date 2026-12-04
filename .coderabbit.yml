@@ -80,7 +80,7 @@ reviews:
         - No `$.http`, no `$.process`, no `$.store`; model calls only through `$.model.complete`, `$.model.fork` or the session's compaction. No runtime dependencies in the mod.
         - Never write `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.git/` or anything under `~/.claude`; no generated hooks, no code from model output.
         - Every file access goes through `place` in `mod/hooks/register.tsx`: the path is resolved (`$.fs.stat(path, { resolve: true })`) and must stay below the resolved repository root; a write that bypasses it is a bug.
-        - Personal notes are an append-only log in `.baton/notes/` (`noteLog`): a change is a new file, never a rewrite of an existing one. The team notes file is written, re-read after a delay and repaired; `$.fs` has no lock, so do not ask for one.
+        - Personal notes are an append-only log in `.baton/notes/` (`noteLog`): a change is a new file, never a rewrite of an existing one. The team notes are a folder with one Markdown file per note; baton only adds files under names of its own and never changes or deletes one. `$.fs` has no lock, so the design avoids shared mutable files instead.
         - Learning reads only `prompt.submit` with `origin.kind` `composer` or `bridge`, without `isMeta` and without `command` (`isTypedSubmission`). Never tool output, files, web pages or assistant text.
         - A suggestion is kept only on a verbatim quote (≥ 12 characters, whitespace collapsed) from one typed message, ≤ 200 characters, no credential, ≤ 3 per run, ≤ 20 open (`LIMITS`).
         - Approval is deterministic only (a panel button or `/baton remember ok`); suggestions are never injected before it.

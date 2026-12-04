@@ -2,7 +2,6 @@ import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { mock } from 'claude-code/testing'
 
-import LIMITS from '../hooks/LIMITS'
 import noteLog from '../hooks/noteLog'
 import type { Note, NoteEvent } from '../hooks/types'
 
@@ -307,17 +306,16 @@ const notesOnDisk = (disk: Disk, root = ROOT): Note[] => {
   return noteLog.replay(events)
 }
 
-// Runs an act that waits on the clock (a team write waits before it checks
-// its line) and moves the clock on until it settles.
-const settling = async <T>(disk: Disk, work: Promise<T>): Promise<T> => {
-  let isDone = false
-  const done = work.finally(() => {
-    isDone = true
-  })
-  for (let step = 0; step < 20 && !isDone; step += 1) {
-    await disk.clock.advance(LIMITS.teamVerifyDelayMs)
-  }
-  return done
+// The team notes folder (team_notes_path's default).
+const teamDir = (root = ROOT) => `${root}/docs/claude-notes`
+
+// The files in the team folder, `name: text`, in name order.
+const teamFiles = (disk: Disk, root = ROOT): string[] => {
+  const prefix = `${teamDir(root)}/`
+  return [...disk.files.entries()]
+    .filter(([path]) => path.startsWith(prefix))
+    .map(([path, text]) => `${path.slice(prefix.length)}: ${text}`)
+    .sort()
 }
 
 // The engine tests' set-up and the acts they drive.
@@ -333,7 +331,8 @@ const batonEngine = {
   notesDir,
   seedNotes,
   notesOnDisk,
-  settling,
+  teamDir,
+  teamFiles,
 } as const
 
 export default batonEngine

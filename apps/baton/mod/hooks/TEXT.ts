@@ -62,7 +62,9 @@ const de = {
   noteApproved: (id: string) => `Vorschlag #${id} übernommen.`,
   noteDropped: (id: string) => `#${id} gelöscht.`,
   noteMoved: (path: string, line: string) =>
-    `In ${path} ergänzt (Commit und PR macht ihr selbst):\n${line}`,
+    `${path} angelegt (Commit und PR macht ihr selbst):\n${line}`,
+  noteInTeam: (path: string, line: string) =>
+    `Steht schon in ${path}; die persönliche Notiz ist entfernt:\n${line}`,
   noteErrors: {
     'not-found': (id: string) => `Keine Notiz #${id}.`,
     'not-suggested': (id: string) => `#${id} ist kein offener Vorschlag.`,
@@ -93,8 +95,8 @@ const de = {
     `baton: ${count} neue Vorschläge – /baton zum Prüfen`,
   notesUnreadable: (path: string) =>
     `${path} ist nicht lesbar; baton ändert dort nichts.`,
-  teamBusy:
-    'Die Team-Notizen wurden gerade in einer anderen Sitzung geändert. Bitte noch einmal.',
+  teamNotFolder: (path: string) =>
+    `${path} ist eine Datei; die Team-Notizen sind ein Ordner mit einer Datei pro Notiz.`,
   teamInBaton:
     'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.',
   failed: 'baton: Fehler, Details im Debug-Log (claude --debug).',
@@ -161,7 +163,9 @@ const en: typeof de = {
   noteApproved: (id: string) => `Suggestion #${id} approved.`,
   noteDropped: (id: string) => `#${id} deleted.`,
   noteMoved: (path: string, line: string) =>
-    `Added to ${path} (commit and PR are yours):\n${line}`,
+    `Created ${path} (commit and PR are yours):\n${line}`,
+  noteInTeam: (path: string, line: string) =>
+    `Already in ${path}; the personal note is removed:\n${line}`,
   noteErrors: {
     'not-found': (id: string) => `No note #${id}.`,
     'not-suggested': (id: string) => `#${id} is no open suggestion.`,
@@ -192,8 +196,8 @@ const en: typeof de = {
     `baton: ${count} new suggestions – /baton to review`,
   notesUnreadable: (path: string) =>
     `${path} cannot be read; baton changes nothing there.`,
-  teamBusy:
-    'Another session changed the team notes just now. Please try again.',
+  teamNotFolder: (path: string) =>
+    `${path} is a file; the team notes are a folder with one file per note.`,
   teamInBaton:
     'The team notes cannot live in .baton/, which holds the personal ones.',
   failed: 'baton: error, details in the debug log (claude --debug).',

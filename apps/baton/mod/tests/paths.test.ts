@@ -2,100 +2,184 @@ import { expect, test } from 'claude-code/testing'
 
 import batonEngine from './batonEngine'
 
-const { root, setUp, start, baton, notesDir, notesOnDisk, settling } =
-  batonEngine
+const { root, setUp, start, baton, notesDir, notesOnDisk } = batonEngine
+const { teamDir, teamFiles } = batonEngine
 
 const ID = 'a1b2c3-1'
-const TEAM = `${root}/docs/claude-notes.md`
+const TEAM = teamDir()
+// The session wrote its note as change 1: the team file is its number 2.
+const MOVED_NAME = '20261201-100000-a1b2c3-2-squash-merges-only.md'
 
 const withNote = async ($: Parameters<typeof start>[0]): Promise<void> => {
   await start($)
   await baton($, 'remember Squash merges only.')
 }
 
-const toTeam = (
-  $: Parameters<typeof start>[0],
-  disk: Parameters<typeof settling>[0]
-) => settling(disk, baton($, `remember team ${ID}`))
+const toTeam = ($: Parameters<typeof start>[0]) =>
+  baton($, `remember team ${ID}`)
 
-const MOVED =
-  'In docs/claude-notes.md ergänzt (Commit und PR macht ihr selbst):\n- Squash merges only.'
+const MOVED = `docs/claude-notes/${MOVED_NAME} angelegt (Commit und PR macht ihr selbst):\n- Squash merges only.`
 const STILL_THERE = `Aktiv:\n#${ID} Squash merges only.`
 const IN_BATON =
   'Die Team-Notizen können nicht in .baton/ liegen, dort stehen die persönlichen.'
+const OUTSIDE = 'Der Pfad führt aus dem Projekt hinaus.'
 
-test('moves a note into the team notes and shows the line', async ($, on) => {
-  const disk = setUp(on, { files: { [TEAM]: '# Notes\n- One\n' } })
+test('moves a note into the team folder as a file of its own', async ($, on) => {
+  const disk = setUp(on, { files: { [`${TEAM}/one.md`]: '# Notes\n- One\n' } })
   await withNote($)
 
-  expect(await toTeam($, disk)).toBe(MOVED)
-  expect(disk.files.get(TEAM)).toBe('# Notes\n- One\n- Squash merges only.\n')
+  expect(await toTeam($)).toBe(MOVED)
+  expect(teamFiles(disk)).toEqual([
+    `${MOVED_NAME}: - Squash merges only.\n`,
+    'one.md: # Notes\n- One\n',
+  ])
+  expect(await baton($, 'remember list')).toBe(
+    'Keine Notizen und keine Vorschläge.'
+  )
+})
+
+test('injects every team file, hand-written ones with several items too', async ($, on) => {
+  setUp(on, {
+    files: {
+      [`${TEAM}/a.md`]: '# Rules\n- One\n- Two\n',
+      [`${TEAM}/b.md`]: '- Three\n',
+      [`${TEAM}/.hidden.md`]: '- Hidden\n',
+      [`${TEAM}/c.txt`]: '- Not Markdown\n',
+    },
+  })
+  await start($)
+
+  const block =
+    (await $.prompt.context({ blocks: [] })).blocks.find(
+      one => one.name === 'baton'
+    )?.text ?? ''
+
+  expect(block).toContain('- One\n- Two\n- Three')
+  expect(block).not.toContain('Hidden')
+  expect(block).not.toContain('Not Markdown')
+})
+
+test('keeps both team notes two sessions add at the same moment', async ($, on) => {
+  // The other session (tag f9e8d7) adds its team note as baton adds its own.
+  const other = `${TEAM}/20261201-100000-f9e8d7-1-tests-run-headless.md`
+  const disk = setUp(on, {
+    onWrite: (path, files) => {
+      if (path.startsWith(`${TEAM}/`) && path !== other) {
+        files.set(other, '- Tests run headless.\n')
+      }
+    },
+  })
+  await withNote($)
+
+  expect(await toTeam($)).toBe(MOVED)
+  expect(teamFiles(disk)).toEqual([
+    `${MOVED_NAME}: - Squash merges only.\n`,
+    '20261201-100000-f9e8d7-1-tests-run-headless.md: - Tests run headless.\n',
+  ])
+})
+
+test('finishes a move whose team write went through before', async ($, on) => {
+  const disk = setUp(on, {
+    files: { [`${TEAM}/earlier.md`]: '- Squash merges only.\n' },
+  })
+  await withNote($)
+
+  expect(await toTeam($)).toBe(
+    'Steht schon in docs/claude-notes; die persönliche Notiz ist entfernt:\n- Squash merges only.'
+  )
+  expect(teamFiles(disk)).toEqual(['earlier.md: - Squash merges only.\n'])
   expect(await baton($, 'remember list')).toBe(
     'Keine Notizen und keine Vorschläge.'
   )
 })
 
 test(
+  'refuses a team path that is a file',
+  { options: { team_notes_path: 'docs/notes.md' } },
+  async ($, on) => {
+    const disk = setUp(on, { files: { [`${root}/docs/notes.md`]: '- One\n' } })
+    await withNote($)
+
+    expect(await toTeam($)).toBe(
+      'docs/notes.md ist eine Datei; die Team-Notizen sind ein Ordner mit einer Datei pro Notiz.'
+    )
+    expect(disk.files.get(`${root}/docs/notes.md`)).toBe('- One\n')
+    expect(await baton($, 'remember list')).toBe(STILL_THERE)
+  }
+)
+
+test(
   'refuses a team path with ..',
-  { options: { team_notes_path: '../notes.md' } },
+  { options: { team_notes_path: '../notes' } },
   async ($, on) => {
     const disk = setUp(on)
     await withNote($)
 
-    expect(await toTeam($, disk)).toBe('Der Pfad darf kein „..“ enthalten.')
-    expect(disk.files.has('/work/notes.md')).toBe(false)
+    expect(await toTeam($)).toBe('Der Pfad darf kein „..“ enthalten.')
+    expect(
+      [...disk.files.keys()].filter(path => path.startsWith('/work/notes'))
+    ).toEqual([])
     expect(await baton($, 'remember list')).toBe(STILL_THERE)
   }
 )
 
 test(
   'refuses an absolute team path',
-  { options: { team_notes_path: '/etc/notes.md' } },
+  { options: { team_notes_path: '/etc/notes' } },
   async ($, on) => {
     const disk = setUp(on)
     await withNote($)
 
-    expect(await toTeam($, disk)).toBe(
-      'Der Pfad muss relativ zum Projekt sein.'
-    )
-    expect(disk.files.has('/etc/notes.md')).toBe(false)
+    expect(await toTeam($)).toBe('Der Pfad muss relativ zum Projekt sein.')
+    expect(
+      [...disk.files.keys()].filter(path => path.startsWith('/etc/'))
+    ).toEqual([])
   }
 )
 
-test('refuses a team path through a link out of the project', async ($, on) => {
+test('refuses a team folder through a link out of the project', async ($, on) => {
   const disk = setUp(on, {
     links: { [`${root}/docs`]: '/home/jane/docs' },
-    files: { '/home/jane/docs/claude-notes.md': '- Private\n' },
+    files: { '/home/jane/docs/claude-notes/x.md': '- Private\n' },
   })
   await withNote($)
 
-  expect(await toTeam($, disk)).toBe('Der Pfad führt aus dem Projekt hinaus.')
-  expect(disk.files.get('/home/jane/docs/claude-notes.md')).toBe('- Private\n')
+  expect(await toTeam($)).toBe(OUTSIDE)
+  expect(
+    [...disk.files.keys()].filter(path => path.startsWith('/home/jane/'))
+  ).toEqual(['/home/jane/docs/claude-notes/x.md'])
   expect(await baton($, 'remember list')).toBe(STILL_THERE)
 })
 
-test('refuses a team file that links to CLAUDE.md', async ($, on) => {
+test('refuses a team folder that links into .claude/', async ($, on) => {
   const disk = setUp(on, {
-    links: { [TEAM]: `${root}/CLAUDE.md` },
-    files: { [`${root}/CLAUDE.md`]: '# Rules\n' },
+    links: { [TEAM]: `${root}/.claude/rules` },
+    files: {
+      [`${root}/.claude/rules/x.md`]: '# Rules\n',
+      [`${root}/docs/a.md`]: '',
+    },
   })
   await withNote($)
 
-  expect(await toTeam($, disk)).toBe('Der Pfad führt aus dem Projekt hinaus.')
-  expect(disk.files.get(`${root}/CLAUDE.md`)).toBe('# Rules\n')
+  expect(await toTeam($)).toBe(OUTSIDE)
+  expect(
+    [...disk.files.keys()].filter(path => path.startsWith(`${root}/.claude/`))
+  ).toEqual([`${root}/.claude/rules/x.md`])
 })
 
 test(
   'refuses .claude/ as the team path',
-  { options: { team_notes_path: '.claude/rules/notes.md' } },
+  { options: { team_notes_path: '.claude/rules' } },
   async ($, on) => {
     const disk = setUp(on)
     await withNote($)
 
-    expect(await toTeam($, disk)).toBe(
+    expect(await toTeam($)).toBe(
       'Dorthin schreibt baton nie (CLAUDE.md, AGENTS.md, .claude/, .git/).'
     )
-    expect(disk.files.has(`${root}/.claude/rules/notes.md`)).toBe(false)
+    expect(
+      [...disk.files.keys()].filter(path => path.startsWith(`${root}/.claude/`))
+    ).toEqual([])
   }
 )
 
@@ -125,95 +209,53 @@ for (const [target, files] of [
 
 test(
   'refuses team notes in .baton/',
-  { options: { team_notes_path: '.baton/notes/team.md' } },
+  { options: { team_notes_path: '.baton/team' } },
   async ($, on) => {
     const disk = setUp(on)
     await withNote($)
 
-    expect(await toTeam($, disk)).toBe(IN_BATON)
-    expect(disk.files.has(`${notesDir()}/team.md`)).toBe(false)
+    expect(await toTeam($)).toBe(IN_BATON)
+    expect(
+      [...disk.files.keys()].filter(path => path.includes('/.baton/team'))
+    ).toEqual([])
     expect(await baton($, 'remember list')).toBe(STILL_THERE)
   }
 )
 
-test('refuses a team file that links into .baton/', async ($, on) => {
+test('refuses a team folder that links into .baton/', async ($, on) => {
   const disk = setUp(on, {
-    links: { [TEAM]: `${notesDir()}/team.md` },
-    files: { [`${notesDir()}/team.md`]: '- Mine\n', [`${root}/docs/a.md`]: '' },
+    links: { [TEAM]: notesDir() },
+    files: { [`${root}/docs/a.md`]: '' },
   })
   await withNote($)
+  const before = [...disk.files.keys()]
 
-  expect(await toTeam($, disk)).toBe(IN_BATON)
+  expect(await toTeam($)).toBe(IN_BATON)
+  expect([...disk.files.keys()]).toEqual(before)
   expect(await baton($, 'remember list')).toBe(STILL_THERE)
-  expect(disk.files.get(`${notesDir()}/team.md`)).toBe('- Mine\n')
 })
 
 test(
-  'refuses a team file in the folder .baton links to',
-  { options: { team_notes_path: 'data/notes/team.md' } },
+  'refuses a team folder in the folder .baton links to',
+  { options: { team_notes_path: 'data/team' } },
   async ($, on) => {
-    // .baton is a link to data/ inside the repository: data/notes/ holds
-    // the personal notes' change files.
+    // .baton is a link to data/ inside the repository, which then holds the
+    // personal notes.
     const disk = setUp(on, {
       links: { [`${root}/.baton`]: `${root}/data` },
       files: { [`${root}/data/.gitignore`]: '*\n' },
     })
     await withNote($)
 
-    expect(await toTeam($, disk)).toBe(IN_BATON)
-    expect(disk.files.has(`${root}/data/notes/team.md`)).toBe(false)
+    expect(await toTeam($)).toBe(IN_BATON)
+    expect(
+      [...disk.files.keys()].filter(path =>
+        path.startsWith(`${root}/data/team`)
+      )
+    ).toEqual([])
     expect(await baton($, 'remember list')).toBe(STILL_THERE)
   }
 )
-
-test('finishes a move whose team write went through before', async ($, on) => {
-  const disk = setUp(on, { files: { [TEAM]: '- Squash merges only.\n' } })
-  await withNote($)
-
-  expect(await toTeam($, disk)).toBe(MOVED)
-  expect(disk.files.get(TEAM)).toBe('- Squash merges only.\n')
-  expect(await baton($, 'remember list')).toBe(
-    'Keine Notizen und keine Vorschläge.'
-  )
-})
-
-test('keeps a team line another session added before the write', async ($, on) => {
-  let reads = 0
-  const disk = setUp(on, {
-    files: { [TEAM]: '- One\n' },
-    onRead: (path, files) => {
-      if (path !== TEAM) return
-      reads += 1
-      if (reads === 2) files.set(path, '- One\n- Two\n')
-    },
-  })
-  await withNote($)
-
-  await toTeam($, disk)
-
-  expect(disk.files.get(TEAM)).toBe('- One\n- Two\n- Squash merges only.\n')
-})
-
-test('appends its line again when another session overwrote it', async ($, on) => {
-  // The other session read the file before baton's write and writes its own
-  // version right after it: baton's line is gone until baton checks.
-  let isOverwritten = false
-  const disk = setUp(on, {
-    files: { [TEAM]: '- One\n' },
-    onWrite: (path, files) => {
-      if (path !== TEAM || isOverwritten) return
-      isOverwritten = true
-      void Promise.resolve().then(() => files.set(TEAM, '- One\n- Two\n'))
-    },
-  })
-  await withNote($)
-
-  expect(await toTeam($, disk)).toBe(MOVED)
-  expect(disk.files.get(TEAM)).toBe('- One\n- Two\n- Squash merges only.\n')
-  expect(await baton($, 'remember list')).toBe(
-    'Keine Notizen und keine Vorschläge.'
-  )
-})
 
 test('writes nothing to .baton/ where its ignore file cannot be placed', async ($, on) => {
   const disk = setUp(on, {

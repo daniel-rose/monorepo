@@ -4,7 +4,7 @@ import batonEngine from './batonEngine'
 
 const { root, setUp, start, baton, context, seedNotes, notesOnDisk } =
   batonEngine
-const { settling } = batonEngine
+const { teamFiles } = batonEngine
 
 const PANE = {
   plugin: 'baton',
@@ -77,17 +77,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
 
     await ui.press({ key: 'delete-f9e8d7-1' })
-    // The team write waits before it checks its line: the clock moves on.
-    await settling(disk, ui.press({ key: 'team-f9e8d7-2' }))
+    await ui.press({ key: 'team-f9e8d7-2' })
 
-    expect(disk.files.get(`${root}/docs/claude-notes.md`)).toBe(
-      '- Tests run headless.\n'
-    )
+    expect(teamFiles(disk)).toEqual([
+      '20261201-100000-a1b2c3-2-tests-run-headless.md: - Tests run headless.\n',
+    ])
     expect(await baton($, 'remember list')).toBe(
       'Keine Notizen und keine Vorschläge.'
     )
     expect((await ui.find({ type: 'Text', text: /Team-Notizen/ }))?.text).toBe(
-      'Team-Notizen: 1 in docs/claude-notes.md'
+      'Team-Notizen: 1 in docs/claude-notes'
     )
     await ui.unmount()
   })

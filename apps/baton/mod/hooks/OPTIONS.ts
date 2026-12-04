@@ -9,7 +9,7 @@ const OPTIONS = {
     suggestions: true,
     suggestEvery: 8,
     suggestModel: 'haiku',
-    teamNotesPath: 'docs/claude-notes.md',
+    teamNotesPath: 'docs/claude-notes',
   },
   // A threshold above this would compact only after the engine did.
   thresholdMax: 95,

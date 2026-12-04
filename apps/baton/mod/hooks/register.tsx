@@ -290,11 +290,30 @@ const writeEvent = async (
   throw new Error('no free name for a note change')
 }
 
+// The team notes: every list item of the Markdown files in the team folder,
+// in the order of their names. A file in place of the folder is read as
+// one; a link out of the repository is not read.
 const loadTeam = async ($: $, ctx: Ctx, at: Place): Promise<string[]> => {
   const segments = paths.relative(ctx.options.teamNotesPath)
   if (!Array.isArray(segments)) return []
-  const raw = await readBelow($, at.root, segments).catch(() => undefined)
-  return raw === undefined ? [] : teamNotes.parse(raw)
+  const path = await place($, at.root, segments)
+  if (path === undefined || !(await $.fs.exists(path))) return []
+  const stat = await $.fs.stat(path)
+  if (stat.kind === 'file') {
+    return teamNotes.parse(await $.fs.read(path))
+  }
+  const names = (await $.fs.list(path))
+    .filter(entry => entry.kind === 'file' && teamNotes.isNoteFile(entry.name))
+    .map(entry => entry.name)
+    .sort()
+  const items: string[] = []
+  for (const name of names) {
+    const raw = await readBelow($, at.root, [...segments, name]).catch(
+      () => undefined
+    )
+    if (raw !== undefined) items.push(...teamNotes.parse(raw))
+  }
+  return items
 }
 
 // Whether the engine's own masking finds a credential the patterns missed.
@@ -395,10 +414,10 @@ const approve = async ($: $, ctx: Ctx, id: string): Promise<string> =>
 const drop = async ($: $, ctx: Ctx, id: string): Promise<string> =>
   changeNote($, ctx, 'drop', id)
 
-// Where the team notes file lands, or why it cannot be written: outside
-// the repository, or in .baton/, where the personal notes live, by its
-// name or by where a link takes it (a `.baton` that links elsewhere in the
-// repository included).
+// Where the team notes folder lands, or why baton cannot add to it: outside
+// the repository, a file in its place, or in .baton/, where the personal
+// notes live, by its name or by where a link takes it (a `.baton` that
+// links elsewhere in the repository included).
 const placeTeam = async (
   $: $,
   ctx: Ctx,
@@ -421,40 +440,44 @@ const placeTeam = async (
       (path === baton || paths.below(path, baton) !== undefined)
     if (isInBaton) return ctx.text.teamInBaton
   }
-  return isNamedBaton ? ctx.text.teamInBaton : { path, segments }
+  if (isNamedBaton) return ctx.text.teamInBaton
+  const isFile =
+    (await $.fs.exists(path)) && (await $.fs.stat(path)).kind === 'file'
+  return isFile
+    ? ctx.text.teamNotFolder(ctx.options.teamNotesPath)
+    : { path, segments }
 }
 
-// Appends a note to the team notes file and answers the line, or undefined
-// when other sessions kept writing it. The file is one Markdown file that
-// another session may write at the same moment, and `$.fs` has no lock:
-// so after its write baton waits, reads the file again and appends its line
-// again if another write took it out. A line the file holds already is not
-// added twice.
-const appendTeam = async (
+// Adds a note to the team folder as a file of its own and answers its path
+// below the repository. A name of this session's own (time, tag, number)
+// and never an existing file: two sessions, or two teammates' pull
+// requests, cannot overwrite each other's note.
+const addTeamNote = async (
   $: $,
-  root: string,
+  at: Place,
+  book: NoteBook,
   segments: readonly string[],
   text: string
-): Promise<string | undefined> => {
-  const line = teamNotes.append(undefined, text).line
-  for (let attempt = 0; attempt <= LIMITS.teamWriteAttempts; attempt += 1) {
-    const before = await readBelow($, root, segments)
-    const isThere =
-      before !== undefined &&
-      teamNotes.parse(before).includes(normalizeText(text))
-    if (isThere) return line
-    if (attempt === LIMITS.teamWriteAttempts) break
-    if ((await readBelow($, root, segments)) !== before) continue
-    await writeBelow($, root, segments, teamNotes.append(before, text).content)
-    await $.clock.sleep(LIMITS.teamVerifyDelayMs)
+): Promise<string> => {
+  for (let attempt = 0; attempt < LIMITS.eventNameAttempts; attempt += 1) {
+    const { tag, number } = await allocate($, book, 'event')
+    const name = teamNotes.fileName(await $.clock.now(), tag, number, text)
+    const path = await place($, at.root, [...segments, name])
+    if (path !== undefined && (await $.fs.exists(path))) continue
+    await writeBelow(
+      $,
+      at.root,
+      [...segments, name],
+      teamNotes.content(text).content
+    )
+    return [...segments, name].join('/')
   }
-  return undefined
+  throw new Error('no free name for a team note')
 }
 
-// Moves an active note into the team notes file, which is written (and
-// checked) first: a failed write leaves the note where it was. A note the
-// team file holds already is not added again, so a move whose second half
-// failed finishes on the next try.
+// Moves an active note into the team folder, written first: a failed write
+// leaves the note where it was. A note the team notes hold already is not
+// added again, so a move whose second half failed finishes on the next try.
 const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   const at = await locate($)
   if (at === undefined) return ctx.text.memoryOff
@@ -465,15 +488,22 @@ const toTeam = async ($: $, ctx: Ctx, id: string): Promise<string> => {
   if (refused !== undefined) return ctx.text.noteErrors[refused](id)
   const note = book.notes.find(one => one.id === id)
   if (note === undefined) return ctx.text.noteErrors['not-found'](id)
-  const line = await appendTeam($, at.root, team.segments, note.text)
-  if (line === undefined) return ctx.text.teamBusy
+  const isThere = (await loadTeam($, ctx, at)).some(
+    item => normalizeText(item).toLowerCase() === note.text.toLowerCase()
+  )
+  const path = isThere
+    ? undefined
+    : await addTeamNote($, at, book, team.segments, note.text)
   await writeEvent($, ctx, at, book, {
     version: STORAGE.eventVersion,
     op: 'team',
     id,
     at: await isoNow($),
   })
-  return ctx.text.noteMoved(ctx.options.teamNotesPath, line)
+  const { line } = teamNotes.content(note.text)
+  return path === undefined
+    ? ctx.text.noteInTeam(ctx.options.teamNotesPath, line)
+    : ctx.text.noteMoved(path, line)
 }
 
 const listAll = async ($: $, ctx: Ctx): Promise<string> => {

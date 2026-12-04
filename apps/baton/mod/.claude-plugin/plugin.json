@@ -48,9 +48,9 @@
     },
     "team_notes_path": {
       "type": "string",
-      "title": "Team notes file",
-      "description": "The team's notes, a Markdown list, relative to the repository root.",
-      "default": "docs/claude-notes.md"
+      "title": "Team notes folder",
+      "description": "The team's notes, a folder of Markdown files (one note per file, `- …`), relative to the repository root.",
+      "default": "docs/claude-notes"
     }
   }
 }

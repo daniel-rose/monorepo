@@ -65,7 +65,7 @@ const SESSION_INITIAL: Session = {
   typed: [],
   typedSinceCompact: 0,
   suggestRun: null,
-  isCompacting: false,
+  compactRun: null,
   deltas: [],
   writer: '',
   noteSeq: 0,
@@ -90,7 +90,7 @@ const VIEW_INITIAL: View = {
 const session = atom(
   { plugin: 'baton', key: 'session' } as const,
   SESSION_INITIAL,
-  { shape: 'session-4' }
+  { shape: 'session-5' }
 )
 const view = atom({ plugin: 'baton', key: 'view' } as const, VIEW_INITIAL, {
   shape: 'view-1',
@@ -743,16 +743,23 @@ const announceHandoff = async ($: $, ctx: Ctx): Promise<void> => {
 // Compacts through the engine's own compaction, from a timer: a hook holds
 // its turn, and the engine refuses to compact under it. The engine also
 // skips the calling plugin's own `session.compact` hook, so the structure
-// goes along here and the work after it is done here; the flag keeps the
-// hook from doing it twice where it runs after all.
-const compactNow = async ($: $, ctx: Ctx): Promise<void> => {
+// goes along here and the work after it is done here; the token keeps the
+// hook from doing it twice where it runs after all. A `/clear` resets the
+// token: a compaction queued before it compacts nothing, and one it cut
+// short keeps no handoff.
+const compactNow = async ($: $, ctx: Ctx, token: string): Promise<void> => {
+  const isOwn = async () => (await read($, session)).compactRun === token
   try {
-    await update($, session, value => ({ ...value, isCompacting: true }))
+    if (!(await isOwn())) return
     const result = await $.session.compact({
       instructions: handoff.instructions(undefined, ctx.options.language),
     })
     if (result.skip !== undefined) {
       $.ui.toast(ctx.text.compactSkipped(result.skip))
+      return
+    }
+    if (!(await isOwn())) {
+      $.ui.log('baton: a /clear cut the compaction short', { to: 'debug' })
       return
     }
     // What the compaction wrote carries no handle of the transcript it ran
@@ -768,8 +775,24 @@ const compactNow = async ($: $, ctx: Ctx): Promise<void> => {
   } catch (error) {
     report($, ctx, error)
   } finally {
-    await update($, session, value => ({ ...value, isCompacting: false }))
+    await update($, session, value =>
+      value.compactRun === token ? { ...value, compactRun: null } : value
+    )
   }
+}
+
+// Queues one compaction on a timer, unless one is queued or runs already:
+// the token is taken in one step, so two turns ending at once start one.
+const queueCompaction = async ($: $, ctx: Ctx): Promise<boolean> => {
+  const token = crypto.randomUUID()
+  let isQueued = false
+  await update($, session, value => {
+    if (value.compactRun !== null) return value
+    isQueued = true
+    return { ...value, compactRun: token }
+  })
+  if (isQueued) $.clock.after(0, () => void compactNow($, ctx, token))
+  return isQueued
 }
 
 // `/baton save`: a handoff from a fork of the conversation, without
@@ -948,7 +971,8 @@ const run = async ($: $, ctx: Ctx, command: BatonCommand): Promise<string> => {
     case 'help':
       return ctx.text.help
     case COMMAND.now:
-      $.clock.after(0, () => void compactNow($, ctx))
+      // One already queued or running is the compaction asked for.
+      await queueCompaction($, ctx)
       return ctx.text.compacting
     case COMMAND.save:
       return saveFork($, ctx)
@@ -987,8 +1011,7 @@ const afterTurn = async ($: $, ctx: Ctx): Promise<void> => {
       state.typedSinceCompact
     )
   ) {
-    $.ui.toast(ctx.text.compacting)
-    $.clock.after(0, () => void compactNow($, ctx))
+    if (await queueCompaction($, ctx)) $.ui.toast(ctx.text.compacting)
   } else if (
     options.suggestions &&
     state.suggestRun === null &&
@@ -1055,7 +1078,7 @@ const register: Register = (on, rawOptions) => {
     try {
       await update($, session, value => ({
         ...value,
-        isCompacting: false,
+        compactRun: null,
         suggestRun: null,
       }))
       await $.command.register({
@@ -1119,7 +1142,7 @@ const register: Register = (on, rawOptions) => {
       return result
     }
     try {
-      if ((await read($, session)).isCompacting) return result
+      if ((await read($, session)).compactRun !== null) return result
       await afterCompaction(
         $,
         ctx,

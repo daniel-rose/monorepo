@@ -232,6 +232,36 @@ test('resumes past a handoff file it cannot read', async ($, on) => {
 })
 
 test(
+  'compacts nothing of the conversation a /clear started',
+  { options: { threshold_percent: 70 } },
+  async ($, on) => {
+    const disk = setUp(on, { percent: 75 })
+    await start($)
+    await type($, 'Eins.')
+    await type($, 'Zwei.')
+
+    // The turn queues a compaction, /clear comes before its timer, and so
+    // does a `/baton now` of the old conversation.
+    await turn($)
+    await baton($, 'now')
+    await $.session.end({
+      reason: 'clear',
+      sessionId: 's1',
+      resume: { id: 's1' },
+    })
+    await disk.clock.advance(0)
+
+    expect(disk.compactions).toEqual([])
+    expect(handoffFile(disk)).toBeUndefined()
+
+    // The next compaction asked for runs.
+    await baton($, 'now')
+    await disk.clock.advance(0)
+    expect(disk.compactions).toHaveLength(1)
+  }
+)
+
+test(
   'leaves it to the engine at threshold 0',
   { options: { threshold_percent: 0 } },
   async ($, on) => {

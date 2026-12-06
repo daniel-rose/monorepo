@@ -48,7 +48,7 @@ catalog:
   husky: ^9.1.7
   next: ^16.4.6
   playwright: ^1.65.1
-  prettier: ^3.10.1
+  prettier: ^3.10.2
   react: ^19.3.1
   react-dom: ^19.3.1
   rolldown-plugin-dts: ^0.30.2

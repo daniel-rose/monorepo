@@ -19,7 +19,7 @@ catalog:
   # the mod's capabilities.json, and another version may read more. Dependabot
   # proposes each update as its own PR. Not below 2.1.332: ctxmeter draws on
   # the StatusLine component, which older versions do not have.
-  '@anthropic-ai/claude-code': 2.1.332
+  '@anthropic-ai/claude-code': 2.1.336
   '@commitlint/cli': ^21.3.0
   '@commitlint/config-conventional': ^21.3.0
   '@inquirer/checkbox': ^5.3.1

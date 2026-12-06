@@ -6,11 +6,18 @@ import normalizeText from './normalizeText'
 // requests collide; the team removes a note by deleting its file.
 
 const ITEM = /^[-*]\s+(.+)$/
-// The opening or closing line of a fenced code block: three or more
-// backticks or tildes after at most three spaces (CommonMark; four make an
-// indented code line), or after a list marker, where a list item opens
-// one; an info string after an opening one.
-const FENCE = /^ {0,3}(?:[-*]\s+)?(`{3,}|~{3,})/
+// The opening line of a fenced code block: three or more backticks or
+// tildes after at most three spaces (CommonMark; four make an indented code
+// line), or after a list marker, where a list item opens one; an info
+// string after it.
+const FENCE = /^( {0,3}([-*]\s+)?)(`{3,}|~{3,})/
+// A closing line: the fence alone, after spaces counted against the
+// opening one's content indent.
+const CLOSE = /^( *)(`{3,}|~{3,})$/
+// A note that starts like a fence is written with a backslash before it,
+// as Markdown escapes one, and read back without it.
+const LEADING_FENCE = /^(?=`{3}|~{3})/
+const ESCAPED_FENCE = /^\\(?=`{3}|~{3})/
 const SLUG_MAX = 40
 
 // The items of one team notes file, a Markdown list (`- …`); every other
@@ -19,23 +26,30 @@ const SLUG_MAX = 40
 // example, literal text in Markdown: nothing in it is an item.
 const parse = (markdown: string): string[] => {
   const items: string[] = []
-  let fence: string | undefined
+  // The open fence and the content indent it sits in: that of the list
+  // item that opened it, or none. A closing fence may stand up to three
+  // spaces further in.
+  let fence: { marks: string; indent: number } | undefined
   for (const line of markdown.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    const opening = FENCE.exec(line)?.[1]
-    if (fence === undefined && opening !== undefined) {
-      fence = opening
-    } else if (fence !== undefined) {
-      const closes =
-        opening !== undefined &&
-        opening[0] === fence[0] &&
-        opening.length >= fence.length &&
-        trimmed === opening
-      if (closes) fence = undefined
-    } else {
-      const item = ITEM.exec(trimmed)?.[1]?.trim()
+    if (fence === undefined) {
+      const opening = FENCE.exec(line)
+      if (opening !== null) {
+        const [, prefix = '', marker, marks = ''] = opening
+        fence = { marks, indent: marker === undefined ? 0 : prefix.length }
+        continue
+      }
+      const item = ITEM.exec(line.trim())?.[1]
+        ?.trim()
+        .replace(ESCAPED_FENCE, '')
       if (item !== undefined && item !== '') items.push(item)
+      continue
     }
+    const [, spaces = '', marks = ''] = CLOSE.exec(line.trimEnd()) ?? []
+    const closes =
+      marks[0] === fence.marks[0] &&
+      marks.length >= fence.marks.length &&
+      spaces.length <= fence.indent + 3
+    if (closes) fence = undefined
   }
   return items
 }
@@ -76,7 +90,7 @@ const fileName = (
 
 // One note as its file holds it, and the line the person is shown.
 const content = (text: string): { content: string; line: string } => {
-  const line = `- ${normalizeText(text)}`
+  const line = `- ${normalizeText(text).replace(LEADING_FENCE, '\\')}`
   return { content: `${line}\n`, line }
 }
 

@@ -464,6 +464,33 @@ describe('teamNotes', () => {
     ).toEqual(['Real note'])
   })
 
+  it('closes a fence a list item opens up to three spaces past its content', () => {
+    // The item's content starts at column 2: a closing fence may stand at 5.
+    expect(teamNotes.parse('- ```\n  - Inside.\n    ```\n- After.')).toEqual([
+      'After.',
+    ])
+    expect(teamNotes.parse('- ```\n  - Inside.\n     ```\n- After.')).toEqual([
+      'After.',
+    ])
+    expect(
+      teamNotes.parse('- ```\n  - Inside.\n      ```\n- Still inside.')
+    ).toEqual([])
+  })
+
+  it.each([
+    ['an ordinary note', 'Squash merges only.'],
+    ['a note that starts with backticks', '```text opens an example.'],
+    ['a note that starts with tildes', '~~~ marks a block too.'],
+  ])('reads back %s as it was written', (_, text) => {
+    expect(teamNotes.parse(teamNotes.content(text).content)).toEqual([text])
+  })
+
+  it('escapes a fence at the start of a note as Markdown does', () => {
+    expect(teamNotes.content('```text opens an example.').line).toBe(
+      '- \\```text opens an example.'
+    )
+  })
+
   it('writes one note per file', () => {
     expect(teamNotes.content('Two\nlines')).toEqual({
       content: '- Two lines\n',

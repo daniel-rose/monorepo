@@ -38,6 +38,20 @@ test('moves a note into the team folder as a file of its own', async ($, on) => 
   )
 })
 
+test('moves a note that starts like a code fence and still reads it', async ($, on) => {
+  const disk = setUp(on)
+  await start($)
+  await baton($, 'remember ```text opens an example block.')
+
+  expect(await toTeam($)).toContain('\n- \\```text opens an example block.')
+  expect(teamFiles(disk).join('')).toContain(
+    ': - \\```text opens an example block.\n'
+  )
+  expect(await batonEngine.context($)).toContain(
+    '\n- ```text opens an example block.'
+  )
+})
+
 test('takes a team line as it was checked, its spaces collapsed', async ($, on) => {
   setUp(on, { files: { [`${TEAM}/wide.md`]: `- A${' '.repeat(200)}B\n` } })
   await start($)

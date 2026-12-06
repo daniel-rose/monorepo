@@ -40,7 +40,7 @@ catalog:
   '@vitest/eslint-plugin': ^1.6.28
   commander: ^15.1.0
   eslint: ^10.16.0
-  eslint-config-next: ^16.4.6
+  eslint-config-next: ^16.5.0
   eslint-plugin-jsx-a11y-x: ^0.2.0
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-react-refresh: ^0.5.8

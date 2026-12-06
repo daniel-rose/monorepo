@@ -1,0 +1,4 @@
+# baton, and what decides what every install and every workflow runs.
+/apps/baton/ @daniel-rose
+/.claude-plugin/ @daniel-rose
+/.github/ @daniel-rose

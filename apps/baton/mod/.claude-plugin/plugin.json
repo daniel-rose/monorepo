@@ -1,8 +1,10 @@
 {
   "name": "baton",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Structured handoffs over the built-in compaction, and project notes from what you type; a note the model suggests counts only once you approve it.",
-  "author": { "name": "Daniel Rose" },
+  "author": {
+    "name": "Daniel Rose"
+  },
   "homepage": "https://github.com/daniel-rose/monorepo/tree/main/apps/baton",
   "license": "MIT",
   "types": "./types/index.d.ts",
@@ -15,7 +17,10 @@
       "title": "Language",
       "description": "Language of the panel, the messages and the handoff's headings (de or en).",
       "default": "de",
-      "options": ["de", "en"]
+      "options": [
+        "de",
+        "en"
+      ]
     },
     "threshold_percent": {
       "type": "number",
@@ -44,7 +49,10 @@
       "title": "Suggestion model",
       "description": "The model of the suggestion runs (haiku or sonnet).",
       "default": "haiku",
-      "options": ["haiku", "sonnet"]
+      "options": [
+        "haiku",
+        "sonnet"
+      ]
     },
     "team_notes_path": {
       "type": "string",

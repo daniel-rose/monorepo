@@ -1,6 +1,6 @@
 {
   "name": "@daniel-rose/baton",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A Claude Code mod: structured handoffs over the built-in compaction and a project memory that learns only from typed messages, with deterministic approval.",
   "license": "MIT",

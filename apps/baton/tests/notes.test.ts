@@ -473,14 +473,31 @@ describe('teamNotes', () => {
       'After.',
     ])
     expect(
-      teamNotes.parse('- ```\n  - Inside.\n      ```\n- Still inside.')
+      teamNotes.parse('- ```\n  - Inside.\n      ```\n  - Still inside.')
     ).toEqual([])
+  })
+
+  it('counts a tab after a list marker to the next tab stop', () => {
+    // `-\t` puts the item's text at column 4: a closing fence may stand at 7.
+    expect(
+      teamNotes.parse('-\t```\n    - Inside.\n      ```\n- After.')
+    ).toEqual(['After.'])
+  })
+
+  it('ends a fence a list item opens at a line left of its text', () => {
+    // The line ends the list item, and the code block with it.
+    expect(teamNotes.parse('- ```\n  - Inside.\n- After.')).toEqual(['After.'])
+    expect(teamNotes.parse('- ```\n\n  - Inside.\n- After.')).toEqual([
+      'After.',
+    ])
   })
 
   it.each([
     ['an ordinary note', 'Squash merges only.'],
     ['a note that starts with backticks', '```text opens an example.'],
     ['a note that starts with tildes', '~~~ marks a block too.'],
+    ['a note that starts with an escaped fence', '\\~~~text stays as typed.'],
+    ['a note that starts with two backslashes', '\\\\```text too.'],
   ])('reads back %s as it was written', (_, text) => {
     expect(teamNotes.parse(teamNotes.content(text).content)).toEqual([text])
   })

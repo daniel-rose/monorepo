@@ -14,11 +14,38 @@ const FENCE = /^( {0,3}([-*]\s+)?)(`{3,}|~{3,})/
 // A closing line: the fence alone, after spaces counted against the
 // opening one's content indent.
 const CLOSE = /^( *)(`{3,}|~{3,})$/
-// A note that starts like a fence is written with a backslash before it,
-// as Markdown escapes one, and read back without it.
-const LEADING_FENCE = /^(?=`{3}|~{3})/
-const ESCAPED_FENCE = /^\\(?=`{3}|~{3})/
+// A note that starts like a fence, after any backslashes, is written with
+// one backslash more, as Markdown escapes one, and read back with one less:
+// `~~~` as `\~~~`, `\~~~` as `\\~~~`.
+const LEADING_FENCE = /^(?=\\*(?:`{3}|~{3}))/
+const ESCAPED_FENCE = /^\\(?=\\*(?:`{3}|~{3}))/
+const TAB_STOP = 4
 const SLUG_MAX = 40
+
+// A line with each tab widened to the next tab stop, as CommonMark counts
+// columns: `-\t` puts the item's text at column 4.
+const expandTabs = (line: string): string => {
+  let wide = ''
+  for (const char of line) {
+    wide +=
+      char === '\t' ? ' '.repeat(TAB_STOP - (wide.length % TAB_STOP)) : char
+  }
+  return wide
+}
+
+// Whether a line of an open fence ends it: a closing fence up to three
+// spaces past the content indent.
+const isClosing = (
+  line: string,
+  fence: { marks: string; indent: number }
+): boolean => {
+  const [, spaces = '', marks = ''] = CLOSE.exec(line.trimEnd()) ?? []
+  return (
+    marks[0] === fence.marks[0] &&
+    marks.length >= fence.marks.length &&
+    spaces.length <= fence.indent + 3
+  )
+}
 
 // The items of one team notes file, a Markdown list (`- …`); every other
 // line (a heading, a paragraph) is the team's and not read. A file may hold
@@ -28,28 +55,28 @@ const parse = (markdown: string): string[] => {
   const items: string[] = []
   // The open fence and the content indent it sits in: that of the list
   // item that opened it, or none. A closing fence may stand up to three
-  // spaces further in.
+  // spaces further in; a line left of the item's text ends the item and
+  // the fence with it, and is read as any other line.
   let fence: { marks: string; indent: number } | undefined
-  for (const line of markdown.split(/\r?\n/)) {
-    if (fence === undefined) {
-      const opening = FENCE.exec(line)
-      if (opening !== null) {
-        const [, prefix = '', marker, marks = ''] = opening
-        fence = { marks, indent: marker === undefined ? 0 : prefix.length }
+  for (const raw of markdown.split(/\r?\n/)) {
+    const line = expandTabs(raw)
+    if (fence !== undefined) {
+      const indent = line.length - line.trimStart().length
+      const leaves = line.trim() !== '' && indent < fence.indent
+      if (!leaves) {
+        if (isClosing(line, fence)) fence = undefined
         continue
       }
-      const item = ITEM.exec(line.trim())?.[1]
-        ?.trim()
-        .replace(ESCAPED_FENCE, '')
-      if (item !== undefined && item !== '') items.push(item)
+      fence = undefined
+    }
+    const opening = FENCE.exec(line)
+    if (opening !== null) {
+      const [, prefix = '', marker, marks = ''] = opening
+      fence = { marks, indent: marker === undefined ? 0 : prefix.length }
       continue
     }
-    const [, spaces = '', marks = ''] = CLOSE.exec(line.trimEnd()) ?? []
-    const closes =
-      marks[0] === fence.marks[0] &&
-      marks.length >= fence.marks.length &&
-      spaces.length <= fence.indent + 3
-    if (closes) fence = undefined
+    const item = ITEM.exec(line.trim())?.[1]?.trim().replace(ESCAPED_FENCE, '')
+    if (item !== undefined && item !== '') items.push(item)
   }
   return items
 }

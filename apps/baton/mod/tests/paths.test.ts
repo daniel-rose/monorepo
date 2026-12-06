@@ -38,6 +38,15 @@ test('moves a note into the team folder as a file of its own', async ($, on) => 
   )
 })
 
+test('takes a team line as it was checked, its spaces collapsed', async ($, on) => {
+  setUp(on, { files: { [`${TEAM}/wide.md`]: `- A${' '.repeat(200)}B\n` } })
+  await start($)
+
+  const block = (await batonEngine.context($)) ?? ''
+  expect(block).toContain('\n- A B')
+  expect(block).not.toContain('A  ')
+})
+
 test('injects every team file, hand-written ones with several items too', async ($, on) => {
   setUp(on, {
     files: {

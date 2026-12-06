@@ -458,8 +458,9 @@ const isMasked = async ($: $, words: string): Promise<boolean> =>
 // The team's items within the bounds of a note (noteProblem): a token
 // checked in with a note reaches the model no more than one typed into
 // `remember` does, and an item over LIMITS.noteMaxChars takes no share
-// that the short notes after it would fill. Once the items kept pass
-// `budget`, the rest is not checked.
+// that the short notes after it would fill. An item goes on as it was
+// checked, its whitespace collapsed, so no run of spaces passes the bound.
+// Once the items kept pass `budget`, the rest is not checked.
 const soundItems = async (
   $: $,
   items: readonly string[],
@@ -467,8 +468,9 @@ const soundItems = async (
 ): Promise<string[]> => {
   const clean: string[] = []
   let used = 0
-  for (const item of items) {
+  for (const raw of items) {
     if (used > budget) break
+    const item = normalizeText(raw)
     const problem =
       noteProblem(item) ?? ((await isMasked($, item)) ? 'secret' : undefined)
     if (problem !== undefined) {

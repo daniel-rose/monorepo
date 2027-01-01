@@ -1,0 +1,3 @@
+[env]
+# ts-rs writes the TypeScript types of the IPC into the frontend on `cargo test`.
+TS_RS_EXPORT_DIR = { value = "../src/bindings", relative = true }

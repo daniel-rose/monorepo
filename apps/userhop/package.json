@@ -1,0 +1,72 @@
+{
+  "name": "@daniel-rose/userhop",
+  "version": "0.0.0",
+  "private": true,
+  "description": "macOS menu bar app: switches to another account with one shortcut.",
+  "license": "MIT",
+  "author": "Daniel Rose",
+  "keywords": [
+    "macos",
+    "fast-user-switching",
+    "menu-bar",
+    "tauri"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tsc -b && vite build",
+    "build:app": "tauri build",
+    "icons": "node scripts/icons.mjs",
+    "tauri": "tauri",
+    "lint": "eslint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "test:unit": "vitest",
+    "test:unit:ci:pre": "playwright install chromium",
+    "test:unit:ci": "pnpm run test:unit:ci:pre && vitest --run --coverage --outputFile=coverage/junit.xml --reporter=junit --browser.headless"
+  },
+  "devDependencies": {
+    "@daniel-rose/eslint-config": "^5.3.1",
+    "@daniel-rose/prettier-config": "^2.0.0",
+    "@daniel-rose/semantic-release-config": "^2.1.0",
+    "@dnd-kit/core": "catalog:",
+    "@dnd-kit/sortable": "catalog:",
+    "@dnd-kit/utilities": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "@tauri-apps/api": "catalog:",
+    "@tauri-apps/cli": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/browser": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "i18next": "catalog:",
+    "playwright": "catalog:",
+    "prettier": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-i18next": "catalog:",
+    "semantic-release": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vitest-browser-react": "catalog:"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/daniel-rose/monorepo.git",
+    "directory": "apps/userhop"
+  },
+  "bugs": {
+    "url": "https://github.com/daniel-rose/monorepo/issues"
+  },
+  "homepage": "https://github.com/daniel-rose/monorepo/blob/main/apps/userhop/README.md"
+}

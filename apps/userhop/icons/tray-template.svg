@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Menu bar template image: black on transparent, macOS tints it. -->
+  <g fill="none" stroke="#000" stroke-width="7" stroke-linecap="round">
+    <path d="M18 12 V52 M46 12 V52"/>
+    <path d="M18 24 C18 46 46 46 46 24"/>
+  </g>
+</svg>

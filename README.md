@@ -10,6 +10,7 @@ Monorepo for envex, ccprofile and shared configurations.
 |---------|-------------|
 | [@daniel-rose/envex](./packages/envex) | Runtime environment variables for React applications |
 | [@daniel-rose/ccprofile](./apps/ccprofile) | Start Claude Code with the right profile per directory or git remote |
+| [UserHop](./apps/userhop) | macOS menu bar app that switches to another account with one shortcut (released as a DMG, not on npm) |
 | [@daniel-rose/eslint-config](./configs/eslint) | Shared ESLint configuration |
 | [@daniel-rose/prettier-config](./configs/prettier) | Shared Prettier configuration |
 | [@daniel-rose/semantic-release-config](./configs/semantic-release) | Shared semantic-release configuration |
@@ -48,6 +49,7 @@ monorepo/
 ├─ apps/ctxmeter/            # context meter for the status line (Claude Code plugin, private)
 ├─ apps/usagemeter/          # rate-limit meter for the status line (Claude Code plugin, private)
 ├─ apps/baton/               # handoffs and approved project notes (Claude Code plugin, private)
+├─ apps/userhop/             # UserHop, macOS menu bar app for fast user switching (Tauri, private)
 ├─ configs/eslint/           # ESLint config
 ├─ configs/prettier/         # Prettier config
 ├─ configs/semantic-release/ # semantic-release config

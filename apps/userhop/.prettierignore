@@ -1,0 +1,5 @@
+coverage
+dist
+src/bindings
+src-tauri
+CHANGELOG.md

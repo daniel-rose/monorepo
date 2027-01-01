@@ -1,0 +1,46 @@
+{
+  "tray": {
+    "setup": "Wechselziel einrichten …",
+    "switchTo": "Zu %{name} wechseln",
+    "switchMenu": "Wechseln zu",
+    "settings": "Einstellungen …",
+    "installUpdate": "Update auf %{version} installieren …",
+    "quit": "UserHop beenden"
+  },
+  "notification": {
+    "switchFailed": "Wechsel zu %{name} fehlgeschlagen. Diese macOS-Version bietet die Funktion nicht mehr an.",
+    "accountGone": "%{name} gibt es auf diesem Mac nicht mehr."
+  },
+  "settings": {
+    "title": "UserHop – Einstellungen",
+    "general": "Allgemein",
+    "autostart": "Beim Anmelden starten",
+    "language": "Sprache",
+    "languageSystem": "System",
+    "touchIdTitle": "Wechsel mit Touch ID bestätigen",
+    "touchIdText": "Schalte in den Systemeinstellungen „Touch ID für schnellen Benutzerwechsel verwenden“ ein, dann reicht der Finger statt des Passworts.",
+    "touchIdOpen": "Systemeinstellungen öffnen …",
+    "targets": "Wechselziele",
+    "targetsEmpty": "Noch kein Wechselziel. Füge mit + ein Konto hinzu.",
+    "addTarget": "Wechselziel hinzufügen",
+    "removeTarget": "Ausgewähltes Wechselziel entfernen",
+    "noAccountsLeft": "Alle Konten sind schon eingetragen.",
+    "accountGone": "Konto nicht mehr vorhanden",
+    "dragHandle": "%{name} verschieben",
+    "shortcutFor": "Shortcut für %{name}",
+    "shortcutNone": "Kein Shortcut",
+    "shortcutRecording": "Shortcut eingeben …",
+    "shortcutClear": "Shortcut von %{name} entfernen"
+  },
+  "errors": {
+    "invalidShortcut": "Diese Taste kann kein Shortcut sein.",
+    "modifierRequired": "Der Shortcut braucht mindestens ⌘, ⌥ oder ⌃.",
+    "takenByTarget": "Schon vergeben an %{name}.",
+    "takenBySystem": "macOS nutzt diesen Shortcut schon.",
+    "unavailable": "Eine andere App nutzt diesen Shortcut schon.",
+    "unknownAccount": "Dieses Konto gibt es nicht mehr.",
+    "autostart": "Der Autostart ließ sich nicht ändern: %{message}",
+    "storage": "Die Einstellungen ließen sich nicht speichern: %{message}",
+    "systemSettings": "Die Systemeinstellungen ließen sich nicht öffnen: %{message}"
+  }
+}

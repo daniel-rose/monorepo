@@ -1,0 +1,46 @@
+{
+  "tray": {
+    "setup": "Set Up a Target…",
+    "switchTo": "Switch to %{name}",
+    "switchMenu": "Switch To",
+    "settings": "Settings…",
+    "installUpdate": "Install Update to %{version}…",
+    "quit": "Quit UserHop"
+  },
+  "notification": {
+    "switchFailed": "Switching to %{name} failed. This version of macOS no longer offers it.",
+    "accountGone": "%{name} no longer exists on this Mac."
+  },
+  "settings": {
+    "title": "UserHop – Settings",
+    "general": "General",
+    "autostart": "Launch at login",
+    "language": "Language",
+    "languageSystem": "System",
+    "touchIdTitle": "Confirm switches with Touch ID",
+    "touchIdText": "Turn on “Use Touch ID for fast user switching” in System Settings to use your finger instead of the password.",
+    "touchIdOpen": "Open System Settings…",
+    "targets": "Targets",
+    "targetsEmpty": "No target yet. Add an account with +.",
+    "addTarget": "Add target",
+    "removeTarget": "Remove selected target",
+    "noAccountsLeft": "All accounts are already added.",
+    "accountGone": "Account no longer exists",
+    "dragHandle": "Move %{name}",
+    "shortcutFor": "Shortcut for %{name}",
+    "shortcutNone": "No shortcut",
+    "shortcutRecording": "Type shortcut…",
+    "shortcutClear": "Remove the shortcut of %{name}"
+  },
+  "errors": {
+    "invalidShortcut": "This key cannot be a shortcut.",
+    "modifierRequired": "The shortcut needs at least ⌘, ⌥ or ⌃.",
+    "takenByTarget": "Already used by %{name}.",
+    "takenBySystem": "macOS already uses this shortcut.",
+    "unavailable": "Another app already uses this shortcut.",
+    "unknownAccount": "This account no longer exists.",
+    "autostart": "Could not change launch at login: %{message}",
+    "storage": "Could not save the settings: %{message}",
+    "systemSettings": "Could not open System Settings: %{message}"
+  }
+}

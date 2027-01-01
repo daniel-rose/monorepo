@@ -51,6 +51,44 @@ jobs:
       - name: Run e2e tests
         run: pnpm test:e2e
 
+  # The Rust side of UserHop (apps/userhop/src-tauri). macOS only: UserHop is a
+  # macOS app and links macOS frameworks. Its frontend runs in `checks`.
+  userhop:
+    name: UserHop (Rust)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/userhop/src-tauri
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/userhop/src-tauri
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      # cargo test regenerates src/bindings (ts-rs): a diff means the committed
+      # TypeScript types no longer match the Rust ones.
+      - name: Check the TypeScript bindings
+        run: git diff --exit-code -- ../src/bindings
+
   # The local mods of .claude-plugin/marketplace.json, the matrix of `mods`.
   mods-list:
     name: List the mods

@@ -20,6 +20,18 @@ Each release of the app then writes its version into `mod/.claude-plugin/plugin.
 - A new plugin starts with the app's current version in `plugin.json`, so the first release moves it on from there.
 - An app that is only a plugin, like `apps/ctxmeter`, is a private package. The release runs multi-semantic-release with `--no-ignore-private`, so it gets versions, tags, a changelog and GitHub releases like the others; `@anolilab/semantic-release-pnpm` skips the npm publish of a private package. Private packages without a release config stay out by path (`--ignore-packages`).
 
+## UserHop (macOS app)
+
+`apps/userhop` is a private package with the default release config: semantic-release gives it a tag, a changelog and a GitHub release, and publishes nothing to npm. The `userhop` job of `release.yml` runs after the release on a macOS runner. If the current version of UserHop has a release without a DMG, it builds the universal app and attaches the DMG, `UserHop.app.tar.gz` and its signature. It then uploads `latest.json`, which the app's updater reads, to the prerelease `userhop-updater`; the job creates that prerelease if it is missing. A rerun of a failed job builds again, because the DMG is still missing.
+
+The job signs the updater archive with the repository secret `TAURI_SIGNING_PRIVATE_KEY`, a Tauri updater key without a password. Its public half is `plugins.updater.pubkey` in `apps/userhop/src-tauri/tauri.conf.json`. Replacing the key cuts off every installed copy from updates: they only accept archives signed with the key they shipped with.
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY -R daniel-rose/monorepo < ~/.tauri/userhop.key
+```
+
+The app is signed ad hoc and not notarized; its README tells users how to open it the first time.
+
 ## Publishing a new package
 
 npm trusted publishing (OIDC) cannot create a package, so the first release of a new package goes out with a temporary granular token. The release job sets `PNPM_CONFIG_PROVENANCE` (pnpm 12 ignores `NPM_CONFIG_*`); provenance only needs the job's `id-token: write`, not trusted publishing. Existing packages keep publishing through OIDC in the same run: the setup-node step has no `registry-url`, so the publish plugin keeps each package's OIDC token in that package's own `.npmrc` and cannot reuse it for the new package. The token itself goes into the user `.npmrc` (step "Configure npm token fallback"), because `pnpm publish` ignores a `.npmrc` in a package directory. That step does nothing while the `NPM_TOKEN` secret is unset.

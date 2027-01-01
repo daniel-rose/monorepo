@@ -62,3 +62,57 @@ jobs:
         # Claude Code mod such as apps/ctxmeter) gets releases without an npm
         # publish. Private packages without one are ignored by path.
         run: pnpm exec multi-semantic-release --no-ignore-private --ignore-packages='examples/**' --ignore-packages='ci/**' --deps.bump=override --deps.prefix='^'
+
+  # semantic-release gives UserHop (apps/userhop) its tag, changelog and GitHub
+  # release like any package; this job adds the app: a universal DMG, the
+  # updater archive and its signature, and latest.json for the updater. It
+  # builds only when the current version's release has no DMG yet.
+  userhop:
+    name: UserHop app
+    needs: release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: apps/userhop
+    steps:
+      # main as the release job left it, with the release commit.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/release-assets.sh check
+
+      - name: Setup
+        if: steps.release.outputs.build == 'true'
+        uses: ./.github/actions/setup
+
+      - name: Setup Rust
+        if: steps.release.outputs.build == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      # Signs the updater archive; the public key is in tauri.conf.json. The
+      # key has no password. The app itself is signed ad hoc, not notarized.
+      - name: Build
+        if: steps.release.outputs.build == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm tauri build --target universal-apple-darwin
+
+      - name: Upload
+        if: steps.release.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: scripts/release-assets.sh upload

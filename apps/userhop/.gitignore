@@ -1,0 +1,7 @@
+node_modules
+dist
+# Failure screenshots of the browser tests.
+.vitest
+src-tauri/target
+# Written by `tauri build`/`tauri dev` from tauri.conf.json and the capabilities.
+src-tauri/gen

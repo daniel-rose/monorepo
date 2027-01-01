@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  --color-accent: #0d9488;
+  --color-window: #ececec;
+  --color-window-dark: #2a2a2d;
+  --color-group: #ffffff;
+  --color-group-dark: #343438;
+}
+
+html {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+body {
+  margin: 0;
+}
